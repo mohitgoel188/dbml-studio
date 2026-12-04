@@ -38,6 +38,7 @@ import { GroupHulls } from "./groups/GroupHulls";
 import { computeHulls } from "./groups/hulls";
 import { HighlightContext } from "./highlight";
 import { HoverCard, useHoverCard } from "./HoverCard";
+import { fitOptions } from "./fit";
 import { postToHost } from "./host";
 import { DEFAULT_ASPECT_RATIO, layout } from "./layout";
 import {
@@ -261,6 +262,8 @@ function Diagram() {
   const measuredDetail = useRef(detail);
   const pendingViewport = useRef<Viewport | undefined>(undefined);
   const fitted = useRef(false);
+  /** Set when the view should move once the current nodes are measured (a level switch or re-layout). */
+  const pendingFit = useRef<{ viewport?: Viewport } | null>(null);
   const rf = useReactFlow();
   const nodesInitialized = useNodesInitialized();
 
@@ -322,7 +325,7 @@ function Diagram() {
     if (!nodesInitialized || fitted.current || display.nodes.length === 0) return;
     fitted.current = true;
     if (pendingViewport.current) void rf.setViewport(pendingViewport.current);
-    else void rf.fitView();
+    else void rf.fitView(fitOptions());
   }, [nodesInitialized, display.nodes.length, rf]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
@@ -374,23 +377,33 @@ function Diagram() {
       } finally {
         setBusy(false);
       }
+      pendingFit.current = { viewport: viewport.current };
       setDetail(next);
       setLayoutTick((t) => t + 1);
       save();
-      const vp = viewport.current;
-      window.setTimeout(() => void (vp ? rf.setViewport(vp, { duration: 250 }) : rf.fitView({ duration: 300 })), 80);
     },
-    [level, switchLevel, positions, viewport, model, save, rf],
+    [level, switchLevel, positions, viewport, model, save],
   );
+
+  // A level switch changes every node's size; fitting before React Flow has measured the new sizes
+  // frames the old, larger boxes. Wait until every displayed node carries a measurement.
+  useEffect(() => {
+    const fit = pendingFit.current;
+    if (!fit || display.nodes.length === 0) return;
+    if (!display.nodes.every((n) => n.measured?.width && n.measured?.height)) return;
+    pendingFit.current = null;
+    if (fit.viewport) void rf.setViewport(fit.viewport, { duration: 250 });
+    else void rf.fitView(fitOptions(300));
+  }, [display.nodes, rf]);
 
   const autoLayout = useCallback(async () => {
     setBusy(true);
     try {
       const laid = await layout(model.nodes, model.edges, model.schema?.groups ?? [], level.current, canvasAspectRatio());
       positions.current = new Map(laid.map((n) => [n.id, n.position]));
+      pendingFit.current = {};
       setLayoutTick((t) => t + 1);
       save();
-      window.setTimeout(() => void rf.fitView({ duration: 300 }), 50);
     } catch (e) {
       setModel((m) => ({ ...m, banner: `Auto-layout failed: ${String(e)}` }));
     } finally {
@@ -574,7 +587,7 @@ function Diagram() {
         void rf.zoomOut();
       } else if (e.key === "0") {
         e.preventDefault();
-        void rf.fitView();
+        void rf.fitView(fitOptions());
       }
     };
     window.addEventListener("keydown", onKeyDown);

@@ -10,7 +10,10 @@ src/main/gen
 *.hprof
 .claude/
 .run
-docs
+# Local notes stay out; the demo schema and README media are published.
+/docs/*
+!/docs/demo/
+!/docs/media/
 
 # Phase 2 webview
 webview/node_modules/

@@ -59,6 +59,13 @@ describe("TableNode", () => {
     expect(emailRow).toHaveAttribute("data-column", "email");
   });
 
+  it("marks only columns that have a note", () => {
+    renderNode();
+    const mark = (name: string) => screen.getByText(name).closest("[data-kind='column']")!.querySelector("[aria-label='Has a note']");
+    expect(mark("email")).not.toBeNull();
+    expect(mark("id")).toBeNull();
+  });
+
   it("renders indexes in a footer", () => {
     renderNode();
     const idx = screen.getByText("id, email");

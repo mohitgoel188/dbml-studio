@@ -82,7 +82,14 @@ export default function TableNode({ data }: Props) {
           {col.unique ? <Badge kind="u" /> : null}
           {col.notNull ? <Badge kind="nn" /> : null}
           {col.increment ? <Badge kind="ai" /> : null}
-          <span className="dbml-row__name">{col.name}</span>
+          <span className="dbml-row__name">
+            {col.name}
+            {col.note ? (
+              <span className="dbml-row__note-mark" aria-label="Has a note">
+                ⓘ
+              </span>
+            ) : null}
+          </span>
           <span className="dbml-row__type">{col.type}</span>
           <Handle type="source" position={Position.Right} id={col.name} />
         </div>

@@ -54,6 +54,8 @@
 /* Handles of columns hidden by the detail level: anchored mid-header, invisible. */
 .dbml-header-handles .react-flow__handle { top: 50%; opacity: 0; pointer-events: none; }
 .dbml-node__note-mark { margin-left: 6px; opacity: 0.6; font-weight: 400; }
+/* Columns with a note: a small accent mark after the name; hovering shows the note in the card. */
+.dbml-row__note-mark { margin-left: 5px; color: var(--dbml-accent, #6a9bd8); font-size: 0.9em; opacity: 0.85; }
 .dbml-sticky {
   width: 220px;
   background: var(--dbml-sticky-bg, #fff4b3);

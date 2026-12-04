@@ -1,4 +1,5 @@
 import { Panel, useReactFlow } from "@xyflow/react";
+import { fitOptions } from "./fit";
 import { Icon, type IconName } from "./icons";
 
 function ControlButton({
@@ -53,7 +54,7 @@ export function CanvasControls(props: CanvasControlsProps) {
       <div className="dbml-controls__group">
         <ControlButton icon="zoomIn" label="Zoom in (⌘ +)" onClick={() => void zoomIn({ duration: 150 })} />
         <ControlButton icon="zoomOut" label="Zoom out (⌘ −)" onClick={() => void zoomOut({ duration: 150 })} />
-        <ControlButton icon="fit" label="Fit to view (⌘ 0)" onClick={() => void fitView({ duration: 250 })} />
+        <ControlButton icon="fit" label="Fit to view (⌘ 0)" onClick={() => void fitView(fitOptions(250))} />
       </div>
       <div className="dbml-controls__group">
         <ControlButton

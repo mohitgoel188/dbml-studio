@@ -1,0 +1,154 @@
+// Demo schema used for the README screenshots. Invented; edit freely.
+Project bookshop {
+  database_type: 'PostgreSQL'
+  Note: 'A small online bookshop: catalogue, customers, orders and payments.'
+}
+
+Enum order_status {
+  pending
+  paid
+  shipped
+  delivered
+  cancelled
+}
+
+Enum payment_method {
+  card
+  upi
+  wallet
+}
+
+Table authors [headercolor: #8e44ad] {
+  id bigint [pk, increment]
+  name varchar(200) [not null]
+  country char(2)
+  born_on date
+  Note: 'One row per author, pen names included.'
+}
+
+Table books [headercolor: #8e44ad] {
+  id bigint [pk, increment]
+  isbn char(13) [unique, not null, note: 'ISBN-13, digits only']
+  title varchar(300) [not null]
+  author_id bigint [not null, ref: > authors.id]
+  publisher_id bigint [ref: > publishers.id]
+  published_on date
+  price_cents int [not null, default: 0]
+
+  indexes {
+    (author_id, published_on)
+    title [name: 'books_title_idx']
+  }
+  Note: 'The catalogue. Price is the list price; discounts live on order lines.'
+}
+
+Table publishers {
+  id bigint [pk, increment]
+  name varchar(200) [not null, unique]
+}
+
+Table categories {
+  id int [pk]
+  parent_id int [ref: > categories.id, note: 'Null for a top-level category']
+  name varchar(80) [not null]
+}
+
+Table book_categories {
+  book_id bigint [ref: > books.id]
+  category_id int [ref: > categories.id]
+
+  indexes {
+    (book_id, category_id) [pk]
+  }
+}
+
+Table customers [headercolor: #16a085] {
+  id bigint [pk, increment]
+  email varchar(255) [unique, not null]
+  full_name varchar(200) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table addresses [headercolor: #16a085] {
+  id bigint [pk, increment]
+  customer_id bigint [not null, ref: > customers.id]
+  line1 varchar(200) [not null]
+  city varchar(100) [not null]
+  postcode varchar(12)
+  is_default boolean [not null, default: false]
+}
+
+Table orders [headercolor: #d35400] {
+  id bigint [pk, increment]
+  customer_id bigint [not null, ref: > customers.id]
+  shipping_address_id bigint [ref: > addresses.id]
+  status order_status [not null, default: 'pending']
+  placed_at timestamptz [not null]
+
+  indexes {
+    (customer_id, placed_at)
+    status
+  }
+  Note: '''
+    One row per checkout.
+    Status moves pending → paid → shipped → delivered.
+  '''
+}
+
+Table order_lines [headercolor: #d35400] {
+  order_id bigint [ref: > orders.id]
+  book_id bigint [ref: > books.id]
+  quantity int [not null, default: 1]
+  unit_price_cents int [not null, note: 'Price at the time of sale']
+
+  indexes {
+    (order_id, book_id) [pk]
+  }
+}
+
+Table payments [headercolor: #d35400] {
+  id bigint [pk, increment]
+  order_id bigint [unique, not null, ref: - orders.id]
+  method payment_method [not null]
+  amount_cents int [not null]
+  captured_at timestamptz
+}
+
+Table reviews {
+  id bigint [pk, increment]
+  book_id bigint [not null, ref: > books.id]
+  customer_id bigint [not null, ref: > customers.id]
+  rating smallint [not null, note: '1 to 5']
+  body text
+}
+
+TableGroup catalogue [color: #8e44ad] {
+  authors
+  books
+  publishers
+  categories
+  book_categories
+  Note: 'What we sell'
+}
+
+TableGroup customers_group [color: #16a085] {
+  customers
+  addresses
+  reviews
+  Note: 'Who buys'
+}
+
+TableGroup sales [color: #d35400] {
+  orders
+  order_lines
+  payments
+  Note: 'Money in'
+}
+
+Note release_plan {
+  '''
+  Next: gift cards
+  - new table gift_cards
+  - payments.method gains 'gift_card'
+  '''
+}
