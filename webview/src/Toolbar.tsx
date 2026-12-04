@@ -73,6 +73,7 @@ export function Toolbar({ detail, onDetail, onAutoLayout, onAddNote, onExport, b
             aria-label={DETAIL_LABELS[level]}
             data-tip={DETAIL_LABELS[level]}
             className={detail === level ? "is-active" : undefined}
+            disabled={busy}
             onClick={() => onDetail(level)}
           >
             {SHORT_LABELS[level]}

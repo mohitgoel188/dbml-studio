@@ -16,6 +16,7 @@ sealed interface HostMessage {
     data class SetHeaderColour(val offset: Int, val colour: String) : HostMessage
     data class SetGroupColour(val offset: Int, val colour: String) : HostMessage
     data class AddStickyNote(val name: String, val text: String) : HostMessage
+    data class DeleteStickyNote(val offset: Int) : HostMessage
 
     companion object {
         fun parse(payload: String): HostMessage? {
@@ -32,6 +33,7 @@ sealed interface HostMessage {
                     val name = o.str("name") ?: return null
                     AddStickyNote(name, o.str("text") ?: "")
                 }
+                "deleteStickyNote" -> o.int("offset")?.let(::DeleteStickyNote)
                 else -> null
             }
         }

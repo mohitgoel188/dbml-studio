@@ -25,7 +25,8 @@ import "./App.css";
 import "./theme.css";
 import { CanvasControls } from "./CanvasControls";
 import { ColourPalette, type ColourTarget } from "./ColourPalette";
-import type { DetailLevel } from "./detail";
+import { ContextMenu, type MenuTarget } from "./ContextMenu";
+import { DETAIL_LEVELS, type DetailLevel } from "./detail";
 import { DetailContext } from "./detailContext";
 import { buildDisplay, positionsForMissing } from "./display";
 import { MarkerDefs } from "./edges/markers";
@@ -38,9 +39,17 @@ import { computeHulls } from "./groups/hulls";
 import { HighlightContext } from "./highlight";
 import { postToHost } from "./host";
 import { DEFAULT_ASPECT_RATIO, layout } from "./layout";
-import { type LayoutFile, parseLayout, type Point, serializeLayout, type Viewport } from "./layoutFile";
+import {
+  type LayoutFile,
+  type LevelView,
+  parseLayout,
+  type Point,
+  serializeLayout,
+  type Viewport,
+  viewFor,
+} from "./layoutFile";
 import { nodeTypes } from "./nodes";
-import type { SchemaModel } from "./schema";
+import type { GroupModel, SchemaModel } from "./schema";
 import { EMPTY_HIGHLIGHT, type Highlight, highlightFor } from "./selection";
 import { applyTheme } from "./theme";
 import { Toolbar } from "./Toolbar";
@@ -129,36 +138,110 @@ interface Model {
 
 const EMPTY_MODEL: Model = { schema: null, nodes: [], edges: [], banner: null };
 
+interface LevelState {
+  positions: Map<string, Point>;
+  viewport?: Viewport;
+}
+
 /**
  * Canvas state that must survive re-renders without triggering them: node positions, the viewport
  * and whether a sidecar exists. Positions are the source of truth for where nodes sit; React Flow's
  * own node list is rebuilt from them.
+ *
+ * Each detail level keeps its own arrangement (names-only boxes pack far tighter than full tables).
+ * `positions`/`viewport` always hold the current level's; `level` names it, and the other levels
+ * wait in `others` until switched to.
  */
-function useLayoutState(model: Model, detail: DetailLevel, collapsed: ReadonlySet<string>) {
+function useLayoutState(model: Model, collapsed: ReadonlySet<string>) {
   const positions = useRef(new Map<string, Point>());
   const viewport = useRef<Viewport | undefined>(undefined);
+  const level = useRef<DetailLevel>("all");
+  const others = useRef(new Map<DetailLevel, LevelState>());
   const hasSidecar = useRef(false);
-  const latest = useRef({ model, detail, collapsed });
-  latest.current = { model, detail, collapsed };
+  const latest = useRef({ model, collapsed });
+  latest.current = { model, collapsed };
   const timer = useRef<number | undefined>(undefined);
+
+  /** Makes [next] the current level, stashing the current one. */
+  const switchLevel = useCallback((next: DetailLevel) => {
+    if (next === level.current) return;
+    others.current.set(level.current, { positions: positions.current, viewport: viewport.current });
+    const restored = others.current.get(next);
+    others.current.delete(next);
+    positions.current = restored?.positions ?? new Map();
+    viewport.current = restored?.viewport;
+    level.current = next;
+  }, []);
+
+  /** Replaces every level from a parsed sidecar, starting at its saved level. */
+  const load = useCallback((saved: LayoutFile) => {
+    const current = saved.detailLevel ?? "all";
+    others.current = new Map();
+    for (const l of DETAIL_LEVELS) {
+      const view = viewFor(saved, l);
+      const state: LevelState = { positions: new Map(Object.entries(view?.nodes ?? {})), viewport: view?.viewport };
+      if (l === current) {
+        positions.current = state.positions;
+        viewport.current = state.viewport;
+      } else if (view) {
+        others.current.set(l, state);
+      }
+    }
+    level.current = current;
+  }, []);
 
   const save = useCallback(() => {
     hasSidecar.current = true;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      const { model: m, detail: d, collapsed: c } = latest.current;
+      const { model: m, collapsed: c } = latest.current;
       // Mid-edit parse errors can make a table vanish for a moment; keep its position until the
       // file parses cleanly again, and only then drop entries for nodes that are really gone.
       const prune = m.schema !== null && m.schema.parseErrorCount === 0;
       const ids = new Set(m.nodes.map((n) => n.id));
-      const nodes = Object.fromEntries([...positions.current].filter(([id]) => !prune || ids.has(id)));
-      const file: LayoutFile = { version: 1, nodes, viewport: viewport.current, detailLevel: d, collapsedGroups: [...c] };
+      const viewOf = (l: DetailLevel): LevelView | undefined => {
+        const st = l === level.current ? { positions: positions.current, viewport: viewport.current } : others.current.get(l);
+        if (!st || st.positions.size === 0) return undefined;
+        const nodes = Object.fromEntries([...st.positions].filter(([id]) => !prune || ids.has(id)));
+        return { nodes, viewport: st.viewport };
+      };
+      const all = viewOf("all");
+      const names = viewOf("names");
+      const keys = viewOf("keys");
+      const file: LayoutFile = {
+        version: 1,
+        nodes: all?.nodes ?? {},
+        viewport: all?.viewport,
+        detailLevel: level.current,
+        collapsedGroups: [...c],
+        views: { ...(names ? { names } : {}), ...(keys ? { keys } : {}) },
+      };
       postToHost({ type: "saveLayout", layout: serializeLayout(file) });
     }, SAVE_DEBOUNCE_MS);
   }, []);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  return { positions, viewport, hasSidecar, save };
+  return { positions, viewport, level, hasSidecar, save, switchLevel, load };
+}
+
+/**
+ * Fills [positions] for every node of [nodes] at [level]: a full auto-layout when none is placed
+ * yet, otherwise new nodes go beside the existing arrangement.
+ */
+async function arrange(
+  positions: Map<string, Point>,
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+  groups: GroupModel[],
+  level: DetailLevel,
+): Promise<void> {
+  const missing = positionsForMissing(nodes, positions, level);
+  if (missing === null) {
+    const laid = await layout(nodes, edges, groups, level, canvasAspectRatio());
+    for (const n of laid) positions.set(n.id, n.position);
+  } else {
+    for (const [id, p] of missing) positions.set(id, p);
+  }
 }
 
 function Diagram() {
@@ -172,14 +255,13 @@ function Diagram() {
   const [fullscreen, setFullscreen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [palette, setPalette] = useState<ColourTarget | null>(null);
-  const { positions, viewport, hasSidecar, save } = useLayoutState(model, detail, collapsed);
-  const detailRef = useRef(detail);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const { positions, viewport, level, hasSidecar, save, switchLevel, load } = useLayoutState(model, collapsed);
   const measuredDetail = useRef(detail);
   const pendingViewport = useRef<Viewport | undefined>(undefined);
   const fitted = useRef(false);
   const rf = useReactFlow();
   const nodesInitialized = useNodesInitialized();
-  detailRef.current = detail;
 
   const doRender = useCallback(async (json: string) => {
     let schema: SchemaModel;
@@ -196,30 +278,23 @@ function Diagram() {
       if (schema.parseErrorCount > 0) parts.push(`${schema.parseErrorCount} parse error(s)`);
       if (danglingCount > 0) parts.push(`${danglingCount} unresolved relation(s)`);
 
-      const missing = positionsForMissing(nodes, positions.current, detailRef.current);
-      if (missing === null) {
-        const laid = await layout(nodes, styledEdges, schema.groups, detailRef.current, canvasAspectRatio());
-        for (const n of laid) positions.current.set(n.id, n.position);
-      } else {
-        for (const [id, p] of missing) positions.current.set(id, p);
-      }
+      await arrange(positions.current, nodes, styledEdges, schema.groups, level.current);
       setModel({ schema, nodes, edges: styledEdges, banner: parts.length ? parts.join(", ") : null });
     } catch (e) {
       // Surface transform/layout failures instead of leaving a blank canvas.
       setModel((m) => ({ ...m, banner: `Render error: ${String(e)}` }));
     }
-  }, [positions]);
+  }, [positions, level]);
 
   const loadLayout = useCallback((json: string | null) => {
     const saved = parseLayout(json);
     hasSidecar.current = json !== null;
-    positions.current = new Map(Object.entries(saved.nodes));
-    viewport.current = saved.viewport;
-    pendingViewport.current = saved.viewport;
+    load(saved);
+    pendingViewport.current = viewport.current;
     fitted.current = false;
-    if (saved.detailLevel) setDetail(saved.detailLevel);
+    setDetail(level.current);
     setCollapsed(new Set(saved.collapsedGroups ?? []));
-  }, [positions, viewport, hasSidecar]);
+  }, [load, viewport, level, hasSidecar]);
 
   useEffect(() => {
     window.render = (json) => void doRender(json);
@@ -281,18 +356,36 @@ function Diagram() {
     [save],
   );
 
+  /**
+   * Switches detail level together with that level's own arrangement: a compact level gets a
+   * compact layout (computed the first time, then kept and saved), and the view moves to its saved
+   * viewport or fits the diagram.
+   */
   const changeDetail = useCallback(
-    (level: DetailLevel) => {
-      setDetail(level);
+    async (next: DetailLevel) => {
+      if (next === level.current) return;
+      switchLevel(next);
+      setBusy(true);
+      try {
+        await arrange(positions.current, model.nodes, model.edges, model.schema?.groups ?? [], next);
+      } catch (e) {
+        setModel((m) => ({ ...m, banner: `Layout failed: ${String(e)}` }));
+      } finally {
+        setBusy(false);
+      }
+      setDetail(next);
+      setLayoutTick((t) => t + 1);
       save();
+      const vp = viewport.current;
+      window.setTimeout(() => void (vp ? rf.setViewport(vp, { duration: 250 }) : rf.fitView({ duration: 300 })), 80);
     },
-    [save],
+    [level, switchLevel, positions, viewport, model, save, rf],
   );
 
   const autoLayout = useCallback(async () => {
     setBusy(true);
     try {
-      const laid = await layout(model.nodes, model.edges, model.schema?.groups ?? [], detail, canvasAspectRatio());
+      const laid = await layout(model.nodes, model.edges, model.schema?.groups ?? [], level.current, canvasAspectRatio());
       positions.current = new Map(laid.map((n) => [n.id, n.position]));
       setLayoutTick((t) => t + 1);
       save();
@@ -302,7 +395,7 @@ function Diagram() {
     } finally {
       setBusy(false);
     }
-  }, [model, detail, positions, save, rf]);
+  }, [model, level, positions, save, rf]);
 
   const addNote = useCallback(
     (at?: Point) => {
@@ -318,6 +411,11 @@ function Diagram() {
     },
     [model.schema, positions, save, rf],
   );
+
+  /** Removes notes from the file, last first so earlier offsets stay valid while the IDE edits. */
+  const deleteNotes = useCallback((offsets: number[]) => {
+    for (const offset of [...offsets].sort((a, b) => b - a)) postToHost({ type: "deleteStickyNote", offset });
+  }, []);
 
   const exportAs = useCallback(
     async (format: ExportFormat) => {
@@ -359,6 +457,12 @@ function Diagram() {
   const onClickCapture = useCallback(
     (e: ReactMouseEvent) => {
       const target = e.target as HTMLElement;
+      const del = target.closest("[data-note-delete]");
+      if (del) {
+        e.stopPropagation();
+        deleteNotes([Number(del.getAttribute("data-note-delete"))]);
+        return;
+      }
       const toggle = target.closest("[data-group-toggle]");
       if (toggle) {
         e.stopPropagation();
@@ -377,18 +481,48 @@ function Diagram() {
         setHighlight(highlightFor(model.schema, { kind: "column", table, column }));
       }
     },
-    [toggleGroup, model.schema],
+    [toggleGroup, model.schema, deleteNotes],
   );
 
-  const onContextMenu = useCallback((e: ReactMouseEvent) => {
-    const el = (e.target as HTMLElement).closest("[data-colour-kind]");
-    if (!el) return;
-    const offset = Number(el.getAttribute("data-colour-offset"));
-    if (!Number.isFinite(offset)) return;
-    e.preventDefault();
-    const kind = el.getAttribute("data-colour-kind") === "group" ? "group" : "table";
-    setPalette({ kind, offset, x: e.clientX, y: e.clientY });
-  }, []);
+  const onContextMenu = useCallback(
+    (e: ReactMouseEvent) => {
+      const target = e.target as HTMLElement;
+      // Keep the browser menu for text fields (copy/paste); elsewhere it only offers Back/Print.
+      if (target.closest("input, textarea")) return;
+      e.preventDefault();
+      const note = target.closest("[data-note-offset]");
+      if (note) {
+        const offset = Number(note.getAttribute("data-note-offset"));
+        setMenu({
+          x: e.clientX,
+          y: e.clientY,
+          items: [
+            { label: "Edit in source", onSelect: () => window.__onNavigate?.({ kind: "note", offset }) },
+            { label: "Delete note", onSelect: () => deleteNotes([offset]), danger: true },
+          ],
+        });
+        return;
+      }
+      const el = target.closest("[data-colour-kind]");
+      if (!el) return;
+      const offset = Number(el.getAttribute("data-colour-offset"));
+      if (!Number.isFinite(offset)) return;
+      const kind = el.getAttribute("data-colour-kind") === "group" ? "group" : "table";
+      setPalette({ kind, offset, x: e.clientX, y: e.clientY });
+    },
+    [deleteNotes],
+  );
+
+  // Delete/Backspace removes selected sticky notes from the file. Tables and enums are never
+  // deleted from the canvas: the file is the source of truth and dropping a table is a text edit.
+  const onBeforeDelete = useCallback(
+    async ({ nodes }: { nodes: FlowNode[] }) => {
+      const offsets = nodes.flatMap((n) => (n.type === "note" ? [n.data.note.sourceOffset] : []));
+      if (offsets.length > 0) deleteNotes(offsets);
+      return false;
+    },
+    [deleteNotes],
+  );
 
   const onPickColour = useCallback(
     (colour: string) => {
@@ -469,6 +603,7 @@ function Diagram() {
           {model.banner ? <div className="dbml-banner">{model.banner}</div> : null}
           <Tooltip tip={tip} />
           {palette ? <ColourPalette target={palette} onPick={onPickColour} onClose={() => setPalette(null)} /> : null}
+          {menu ? <ContextMenu target={menu} onClose={() => setMenu(null)} /> : null}
           <ReactFlow
             nodes={display.nodes}
             edges={edges}
@@ -479,6 +614,7 @@ function Diagram() {
             onMoveEnd={onMoveEnd}
             onEdgeClick={onEdgeClick}
             onPaneClick={clearHighlight}
+            onBeforeDelete={onBeforeDelete}
             nodesConnectable={false}
             zoomOnScroll={false}
             zoomOnDoubleClick={false}
@@ -492,7 +628,7 @@ function Diagram() {
             {ui.hidden ? null : (
               <Toolbar
                 detail={detail}
-                onDetail={changeDetail}
+                onDetail={(l) => void changeDetail(l)}
                 onAutoLayout={() => void autoLayout()}
                 onAddNote={() => addNote()}
                 onExport={(f) => void exportAs(f)}

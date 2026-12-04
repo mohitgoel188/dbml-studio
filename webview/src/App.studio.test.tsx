@@ -57,6 +57,52 @@ describe("DBML Studio canvas", () => {
     const saved = JSON.parse(sent("saveLayout").slice(-1)[0].layout);
     expect(saved.detailLevel).toBe("keys");
     expect(saved.nodes.users).toBeDefined();
+    expect(saved.views.keys.nodes.users).toBeDefined();
+  });
+
+  it("gives each detail level its own arrangement and returns to the saved one", async () => {
+    const allPos = { x: 1234, y: 567 };
+    const namesPos = { x: 42, y: 24 };
+    await mount(
+      JSON.stringify({ version: 1, nodes: { users: allPos }, views: { names: { nodes: { users: namesPos } } } }),
+    );
+    const users = () => document.querySelector('.react-flow__node[data-id="users"]') as HTMLElement;
+    await waitFor(() => expect(users().style.transform).toContain("1234px"));
+    fireEvent.click(screen.getByRole("radio", { name: "Table names" }));
+    await waitFor(() => expect(users().style.transform).toContain("42px"));
+    fireEvent.click(screen.getByRole("radio", { name: "All fields" }));
+    await waitFor(() => expect(users().style.transform).toContain("1234px"));
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    const saved = JSON.parse(sent("saveLayout").slice(-1)[0].layout);
+    expect(saved.nodes.users).toEqual(allPos);
+    expect(saved.views.names.nodes.users).toEqual(namesPos);
+  });
+
+  it("lays out a level the first time it is shown", async () => {
+    await mount(JSON.stringify({ version: 1, nodes: { users: { x: 1234, y: 567 } } }));
+    fireEvent.click(screen.getByRole("radio", { name: "Table names" }));
+    const users = () => document.querySelector('.react-flow__node[data-id="users"]') as HTMLElement;
+    await waitFor(() => expect(users().style.transform).not.toContain("1234px"));
+  });
+
+  it("deletes a sticky note from its × button", async () => {
+    await mount();
+    await screen.findByText("todo");
+    fireEvent.click(document.querySelector('[aria-label="Delete note todo"]') as HTMLElement);
+    expect(sent("deleteStickyNote")).toEqual([{ type: "deleteStickyNote", offset: 400 }]);
+  });
+
+  it("offers delete from a note's right-click menu and suppresses the browser menu", async () => {
+    await mount();
+    const note = (await screen.findByText("todo")).closest("[data-note-offset]") as HTMLElement;
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+    note.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete note" }));
+    expect(sent("deleteStickyNote")).toEqual([{ type: "deleteStickyNote", offset: 400 }]);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("collapses a group into a card when its chip is clicked", async () => {

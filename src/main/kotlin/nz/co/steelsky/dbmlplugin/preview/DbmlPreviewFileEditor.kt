@@ -134,6 +134,9 @@ class DbmlPreviewFileEditor(
             is HostMessage.AddStickyNote -> applyEdit("Add Sticky Note") {
                 SourceEdits.appendStickyNote(it, message.name, message.text)
             }
+            is HostMessage.DeleteStickyNote -> applyEdit("Delete Sticky Note") {
+                SourceEdits.removeStickyNote(it, message.offset)
+            }
         }
     }
 

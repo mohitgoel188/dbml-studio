@@ -11,6 +11,7 @@ object SourceEdits {
 
     data class Edit(val start: Int, val end: Int, val replacement: String)
 
+    private const val TRIPLE_QUOTE = "'''"
     private val HEX = Regex("^#[0-9a-fA-F]{6}$")
     private val NOTE_NAME = Regex("^[A-Za-z_][A-Za-z0-9_]*$")
     private val HEADERCOLOR_SETTING = Regex("""(?i)\bheadercolor\s*:\s*#[0-9a-f]+""")
@@ -35,6 +36,27 @@ object SourceEdits {
         }
         return Edit(text.length, text.length, "${lead}Note $name {\n  '''\n$lines\n  '''\n}\n")
     }
+
+    /**
+     * Removes the `Note <name> { … }` block that starts at [offset], along with its line's leading
+     * indent, its trailing newline and one blank line before it. Null unless [offset] is a sticky note.
+     */
+    fun removeStickyNote(text: String, offset: Int): Edit? {
+        if (offset !in text.indices || !startsStickyNote(text, offset)) return null
+        val open = indexOutsideQuotes(text, offset, '{') ?: return null
+        val close = indexOutsideQuotes(text, open + 1, '}') ?: return null
+        var start = offset
+        while (start > 0 && (text[start - 1] == ' ' || text[start - 1] == '\t')) start--
+        if (start > 0 && text[start - 1] != '\n') start = offset
+        if (start >= 2 && text[start - 1] == '\n' && text[start - 2] == '\n') start--
+        var end = close + 1
+        if (end < text.length && text[end] == '\n') end++
+        return Edit(start, end, "")
+    }
+
+    private fun startsStickyNote(text: String, offset: Int): Boolean =
+        text.regionMatches(offset, "Note", 0, 4, ignoreCase = true) &&
+            text.getOrNull(offset + 4)?.isWhitespace() == true
 
     private fun setColourSetting(text: String, offset: Int, colour: String, key: String, pattern: Regex): Edit? {
         if (!HEX.matches(colour) || offset !in text.indices) return null
@@ -66,12 +88,21 @@ object SourceEdits {
         return i
     }
 
-    /** First index of [target] at or after [from] (and before [until]) that is not inside a quoted string. */
+    /**
+     * First index of [target] at or after [from] (and before [until]) that is not inside a quoted
+     * string. `'''` strings are skipped whole, so an apostrophe inside one does not end it.
+     */
     private fun indexOutsideQuotes(text: String, from: Int, target: Char, until: Int = text.length): Int? {
         var quote: Char? = null
         var i = from
         while (i < until) {
             val c = text[i]
+            if (quote == null && text.startsWith(TRIPLE_QUOTE, i)) {
+                val endQuote = text.indexOf(TRIPLE_QUOTE, i + TRIPLE_QUOTE.length)
+                if (endQuote < 0) return null
+                i = endQuote + TRIPLE_QUOTE.length
+                continue
+            }
             when {
                 quote != null && c == '\\' -> i++
                 quote != null && c == quote -> quote = null

@@ -81,4 +81,33 @@ class SourceEditsTest {
     fun rejectsInvalidNoteName() {
         assertNull(SourceEdits.appendStickyNote("", "bad name", "x"))
     }
+
+    @Test
+    fun removesStickyNoteAndItsBlankLine() {
+        val src = "Table t {\n}\n\nNote note_1 {\n  '''\n  New note\n  '''\n}\n"
+        val out = apply(src, SourceEdits.removeStickyNote(src, src.indexOf("Note note_1")))
+        assertEquals("Table t {\n}\n", out)
+    }
+
+    @Test
+    fun removesStickyNoteWhoseTextHasBracesAndApostrophes() {
+        val src = "Note a {\n  '''\n  don't } close\n  '''\n}\nTable t {\n}"
+        val out = apply(src, SourceEdits.removeStickyNote(src, 0))
+        assertEquals("Table t {\n}", out)
+    }
+
+    @Test
+    fun removesSingleQuotedStickyNoteInTheMiddle() {
+        val src = "Table a {\n}\n  Note n { 'x }' }\nTable b {\n}"
+        val out = apply(src, SourceEdits.removeStickyNote(src, src.indexOf("Note")))
+        assertEquals("Table a {\n}\nTable b {\n}", out)
+    }
+
+    @Test
+    fun refusesToRemoveSomethingThatIsNotANote() {
+        val src = "Table t {\n}"
+        assertNull(SourceEdits.removeStickyNote(src, 0))
+        assertNull(SourceEdits.removeStickyNote(src, 99))
+        assertNull(SourceEdits.removeStickyNote("Note n { 'unclosed'", 0))
+    }
 }

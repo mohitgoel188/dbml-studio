@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_LAYOUT, parseLayout, placeMissing, serializeLayout } from "./layoutFile";
+import { EMPTY_LAYOUT, parseLayout, placeMissing, serializeLayout, viewFor } from "./layoutFile";
 
 describe("parseLayout", () => {
   it("returns the empty layout for null, garbage and non-objects", () => {
@@ -43,6 +43,26 @@ describe("parseLayout", () => {
   it("serializes node keys sorted for stable diffs", () => {
     const text = serializeLayout({ version: 1, nodes: { b: { x: 0, y: 0 }, a: { x: 0, y: 0 } } });
     expect(text.indexOf('"a"')).toBeLessThan(text.indexOf('"b"'));
+  });
+});
+
+describe("per-level views", () => {
+  it("round-trips compact-level views and keeps all at the top level", () => {
+    const text = serializeLayout({
+      version: 1,
+      nodes: { users: { x: 0, y: 0 } },
+      views: { names: { nodes: { users: { x: 5, y: 6 } }, viewport: { x: 1, y: 1, zoom: 2 } } },
+    });
+    const parsed = parseLayout(text);
+    expect(viewFor(parsed, "all")?.nodes.users).toEqual({ x: 0, y: 0 });
+    expect(viewFor(parsed, "names")).toEqual({ nodes: { users: { x: 5, y: 6 } }, viewport: { x: 1, y: 1, zoom: 2 } });
+    expect(viewFor(parsed, "keys")).toBeUndefined();
+  });
+
+  it("ignores views for unknown levels and treats an empty all-level as unarranged", () => {
+    const parsed = parseLayout(JSON.stringify({ nodes: {}, views: { huge: { nodes: {} } } }));
+    expect(parsed.views).toBeUndefined();
+    expect(viewFor(parsed, "all")).toBeUndefined();
   });
 });
 

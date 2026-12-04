@@ -100,6 +100,15 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
 }
 .dbml-menu__list button { justify-content: flex-start; }
+.dbml-context {
+  position: fixed;
+  top: auto;
+  right: auto;
+  z-index: 20;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+}
+.dbml-menu__list button.is-danger { color: #e5534b; }
 .dbml-controls {
   display: flex;
   flex-direction: column;

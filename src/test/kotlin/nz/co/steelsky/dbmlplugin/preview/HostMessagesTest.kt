@@ -32,6 +32,10 @@ class HostMessagesTest {
         assertEquals(HostMessage.AddStickyNote("n1", ""), HostMessage.parse("""{"type":"addStickyNote","name":"n1"}"""))
 
     @Test
+    fun parsesDeleteStickyNote() =
+        assertEquals(HostMessage.DeleteStickyNote(12), HostMessage.parse("""{"type":"deleteStickyNote","offset":12}"""))
+
+    @Test
     fun rejectsWrongFieldType() = assertNull(HostMessage.parse("""{"type":"navigate","offset":"x"}"""))
 
     @Test
