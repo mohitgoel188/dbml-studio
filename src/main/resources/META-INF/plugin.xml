@@ -1,10 +1,13 @@
 <!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
 <idea-plugin>
-    <id>nz.co.steelsky.dbmlplugin</id>
-    <name>DBML</name>
-    <vendor url="https://github.com/LiamClarkeNZ/dbml-plugin" email="liam@steelsky.co.nz">steelsky</vendor>
+    <id>io.github.mohitgoel188.dbmlstudio</id>
+    <name>DBML Studio</name>
+    <vendor>DBML Studio (fork of steelsky/dbml-plugin)</vendor>
 
     <depends>com.intellij.modules.platform</depends>
+    <!-- Upstream registers the same 'DBML' language and file type; loading both breaks both
+         ("Language with ID 'DBML' is already registered"). Let the IDE refuse the pair instead. -->
+    <incompatible-with>nz.co.steelsky.dbmlplugin</incompatible-with>
     <!-- JCEF moved into the bundled Web Browser (JCEF) plugin in 2026.2; this alias exists since 2025.3.1. -->
     <depends>com.intellij.modules.jcef</depends>
 

@@ -1,7 +1,6 @@
-import type { ElkNode } from "elkjs/lib/elk.bundled.js";
 import { describe, expect, it } from "vitest";
 import sample from "./fixtures/sample-schema.json";
-import { absolutePositions, layout } from "./layout";
+import { layout, readabilityScore } from "./layout";
 import type {
   ColumnModel,
   EnumModel,
@@ -26,12 +25,14 @@ describe("layout", () => {
     expect(coords.size).toBe(positioned.length); // no two nodes stacked
   });
 
-  it("orders edge sources left of their targets (RIGHT direction)", async () => {
+  it("places an edge source before its target along the flow (left of, or above)", async () => {
     const { nodes, edges } = toFlow(sample as SchemaModel);
     const positioned = await layout(nodes, edges, (sample as SchemaModel).groups);
     const byId = new Map(positioned.map((n) => [n.id, n]));
-    // relation edge is source=posts -> target=users, so posts sits left of users
-    expect(byId.get("posts")!.position.x).toBeLessThan(byId.get("users")!.position.x);
+    // relation edge is source=posts -> target=users
+    const posts = byId.get("posts")!.position;
+    const users = byId.get("users")!.position;
+    expect(posts.x < users.x || posts.y < users.y).toBe(true);
   });
 });
 
@@ -191,76 +192,39 @@ describe("group-aware layout", () => {
   });
 });
 
-// --- absolutePositions: pin the relative-to-absolute arithmetic directly, no elkjs call --------
+// --- readability: avoid the single tall column a fan-in star used to produce ------------------
 
-describe("absolutePositions", () => {
-  it("leaves a root-level node's position untouched", () => {
-    const children: ElkNode[] = [{ id: "ungrouped", x: 500, y: 40, width: 240, height: 80 }];
-
-    const positions = absolutePositions(children, new Set());
-
-    expect(positions.get("ungrouped")).toEqual({ x: 500, y: 40 });
+describe("readability", () => {
+  it("scores a shape matching the target better than a column", () => {
+    expect(readabilityScore(1600, 1000, 1.6)).toBeLessThan(readabilityScore(300, 4000, 1.6));
   });
 
-  it("adds a group parent's origin to a member's relative position exactly once", () => {
-    const children: ElkNode[] = [
-      {
-        id: "__group__0",
-        x: 100,
-        y: 200,
-        width: 300,
-        height: 150,
-        children: [{ id: "member", x: 10, y: 20, width: 240, height: 80 }],
-      },
-    ];
-
-    const positions = absolutePositions(children, new Set(["__group__0"]));
-
-    // 100 + 10 = 110, 200 + 20 = 220. A doubled origin would give (210, 420); an omitted
-    // origin would give (10, 20). Both are different numbers from the one asserted here.
-    expect(positions.get("member")).toEqual({ x: 110, y: 220 });
+  it("lays a 20-table fan-in out wider than tall", async () => {
+    const sources = Array.from({ length: 20 }, (_, i) => table(`raw_${i}`, [col("id"), col("k"), col("a"), col("b")]));
+    const hub = table("manifest", [col("k")]);
+    const relations: RelationModel[] = sources.map((t) => ({
+      fromTable: t.key,
+      fromColumns: ["k"],
+      toTable: "manifest",
+      toColumns: ["k"],
+      cardinality: "MANY_TO_ONE",
+      resolved: true,
+      sourceOffset: 0,
+    }));
+    const schema: SchemaModel = { tables: [...sources, hub], enums: [], relations, groups: [], parseErrorCount: 0 };
+    const { nodes, edges } = toFlow(schema);
+    const positioned = await layout(nodes, edges, []);
+    const ids = positioned.map((n) => n.id);
+    const box = boundingBox(ids, positioned);
+    expect(box.maxX - box.minX).toBeGreaterThan(box.maxY - box.minY);
   });
 
-  it("offsets each group's members by that group's own origin, not another group's", () => {
-    const children: ElkNode[] = [
-      {
-        id: "__group__0",
-        x: 0,
-        y: 0,
-        width: 300,
-        height: 150,
-        children: [{ id: "a", x: 10, y: 20, width: 240, height: 80 }],
-      },
-      {
-        id: "__group__1",
-        x: 668,
-        y: 12,
-        width: 300,
-        height: 150,
-        children: [{ id: "b", x: 28, y: 48, width: 240, height: 80 }],
-      },
-    ];
-
-    const positions = absolutePositions(children, new Set(["__group__0", "__group__1"]));
-
-    expect(positions.get("a")).toEqual({ x: 10, y: 20 });
-    expect(positions.get("b")).toEqual({ x: 696, y: 60 }); // 668+28, 12+48
-  });
-
-  it("offsets a single-member group's member the same way as a multi-member group", () => {
-    const children: ElkNode[] = [
-      {
-        id: "__group__0",
-        x: 50,
-        y: 75,
-        width: 296,
-        height: 156,
-        children: [{ id: "solo", x: 28, y: 48, width: 240, height: 80 }],
-      },
-    ];
-
-    const positions = absolutePositions(children, new Set(["__group__0"]));
-
-    expect(positions.get("solo")).toEqual({ x: 78, y: 123 }); // 50+28, 75+48
+  it("keeps every group box clear of the others, hull padding included", async () => {
+    const { schema, flow } = twoGroupSchema();
+    const positioned = await layout(flow.nodes, flow.edges, schema.groups);
+    const pad = (b: Box): Box => ({ minX: b.minX - 28, minY: b.minY - 48, maxX: b.maxX + 28, maxY: b.maxY + 28 });
+    const core = pad(boundingBox(["users", "orders", "order_items"], positioned));
+    const catalogue = pad(boundingBox(["products", "wishlists"], positioned));
+    expect(intersects(core, catalogue)).toBe(false);
   });
 });

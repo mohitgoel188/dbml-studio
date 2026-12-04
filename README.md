@@ -1,23 +1,39 @@
-# DBML
+# DBML Studio
 
-![Build](https://github.com/LiamClarkeNZ/dbml-plugin/workflows/Build/badge.svg)
-[![Version](https://img.shields.io/jetbrains/plugin/v/30905.svg)](https://plugins.jetbrains.com/plugin/30905-dbml)
-[![Downloads](https://img.shields.io/jetbrains/plugin/d/30905.svg)](https://plugins.jetbrains.com/plugin/30905-dbml)
+A fork of [steelsky's DBML plugin](https://github.com/LiamClarkeNZ/dbml-plugin) (MIT) that adds a dbdiagram.io-style
+interactive canvas. Language support (lexer, parser, highlighting) comes from upstream unchanged; the canvas,
+layout persistence, export and diagram-to-source edits are the additions. Upstream is kept as the `upstream`
+remote so its fixes can be merged in.
+
+> Install either this plugin or upstream `DBML`, not both: they register the same `.dbml` file type.
 
 <!-- Plugin description -->
-[DBML](https://dbml.dbdiagram.io/) language support for JetBrains IDEs.
+[DBML](https://dbml.dbdiagram.io/) editor and interactive ER canvas for JetBrains IDEs: no account, no paid tier, everything stays in your repository.
 
-- Live entity-relationship diagram preview in a split editor, updated as you type
-- Click the diagram to jump to the matching table, column, or enum in the source
-- Diagram honours DBML `headercolor` / `color` settings and follows the editor colour scheme and font
-- Syntax highlighting for keywords, strings, numbers, comments, operators, and expressions
-- Escape sequence highlighting in multi-line strings
-- Colour preview and picker for `headercolor` / `color` hex codes
-- Human-friendly error highlighting for malformed `.dbml` files
-- Configurable colour scheme (Settings | Editor | Color Scheme | DBML)
-- Brace matching for `{}`, `[]`, `()`
-- Line and block comment toggling
+- Split editor: DBML source beside a live diagram that updates as you type (editor, split, or diagram-only)
+- Drag tables freely; positions, viewport, detail level and collapsed groups persist in `<file>.dbml.layout.json` beside the source, so the layout is versioned with the schema
+- Auto-layout (ELK) on demand; tables added later are placed beside the existing layout instead of reshuffling it
+- Detail levels: table names only, keys only (PK + relation columns), or all fields
+- TableGroups drawn as coloured regions; click the label to collapse a group into one card (its relations re-attach to the card), hover for the group note
+- Sticky notes from DBML `Note name { ... }`; add one from the toolbar or by double-clicking the canvas
+- Right-click a table header or group label to pick a colour; it is written back to the DBML as `headercolor` / `color` (undoable)
+- Export the whole diagram as PNG or SVG
+- Click the diagram to jump to the matching table, column, enum, group or note in the source
+- Syntax highlighting, error highlighting, colour preview and picker, brace matching, commenting
 <!-- Plugin description end -->
+
+## Local auto-update channel
+
+The IDE follows a local folder rather than the Marketplace:
+
+1. Once per clone: `scripts/install-git-hooks.sh`. After every commit or merge, a background
+   `./gradlew publishLocal -PlocalChannel=true` rebuilds into `dist/` (log: `dist/publish.log`).
+   Local builds are versioned `<pluginVersion>.<commit count>`, so each commit is newer to the IDE.
+2. Once per IDE: *Settings → Plugins → ⚙ → Manage Plugin Repositories → +* and add
+   `file:///<path-to-clone>/dist/updatePlugins.xml`. Install "DBML Studio" from the Marketplace tab.
+3. Updates arrive on the IDE's periodic check, or at once via *⚙ → Check for Updates*. Enable
+   *Settings → Appearance & Behavior → System Settings → Updates → Update plugins automatically*
+   to skip the prompt.
 
 ## Screenshots
 

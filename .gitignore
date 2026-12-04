@@ -19,3 +19,4 @@ webview/*.tsbuildinfo
 
 # Generated webview bundle (built by :buildWebview)
 src/main/resources/webview/
+/dist/

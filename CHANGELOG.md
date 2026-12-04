@@ -1,8 +1,20 @@
 <!-- Keep a Changelog guide -> https://keepachangelog.com -->
 
-# dbml-plugin Changelog
+# DBML Studio Changelog
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- Draggable tables, enums and notes; layout persisted to `<file>.dbml.layout.json` (positions, viewport, detail level, collapsed groups), reading DBML Canvas sidecars too
+- New tables are placed beside the existing layout instead of triggering a full re-layout; an Auto-layout button re-runs ELK on demand
+- Detail levels: table names, keys only, all fields
+- Collapsible TableGroups with relation re-routing; group notes shown on hover
+- Sticky notes rendered from top-level `Note name { ... }`; added from the toolbar or by double-clicking the canvas
+- Right-click colour palette that writes `headercolor` / group `color` back into the DBML source
+- PNG and SVG export
 
 ## [0.3.0] - 2026-10-12
 

@@ -27,6 +27,13 @@ object RenderBridge {
     fun renderCall(json: String, hash: String): String =
         "window.render(${jsStringLiteral(json)}, ${jsStringLiteral(hash)});"
 
+    /** Hands the saved layout sidecar (or null when there is none) to the webview before the first render. */
+    fun loadLayoutCall(json: String?): String =
+        "window.loadLayout(${json?.let(::jsStringLiteral) ?: "null"});"
+
+    /** Tells the webview whether the diagram is in full-screen mode, so its button shows the right state. */
+    fun fullscreenCall(on: Boolean): String = "window.setFullscreen && window.setFullscreen($on);"
+
     fun applyThemeCall(vars: Map<String, String>): String {
         val body = vars.entries.joinToString(",") { (k, v) ->
             "${jsStringLiteral(k)}:${jsStringLiteral(v)}"

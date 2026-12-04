@@ -58,6 +58,14 @@ export interface GroupModel {
   tableKeys: string[];
   sourceOffset: number;
   color?: string;
+  note?: string;
+}
+
+/** A top-level named note (`Note name { '''…''' }`), drawn as a sticky note. */
+export interface StickyNoteModel {
+  name: string;
+  text: string;
+  sourceOffset: number;
 }
 
 export interface SchemaModel {
@@ -66,4 +74,6 @@ export interface SchemaModel {
   relations: RelationModel[];
   groups: GroupModel[];
   parseErrorCount: number;
+  /** Absent in payloads from older hosts; treat as empty. */
+  notes?: StickyNoteModel[];
 }

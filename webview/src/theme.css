@@ -14,6 +14,10 @@
   /* React Flow reads each of its own colours as var(--xy-X-props, var(--xy-X, var(--xy-X-default)))
      and never defines the middle tier itself, so defining it here themes the built-in chrome -
      controls, minimap, background dots, handles and edge strokes - from the palette above. */
+  /* Sticky notes derive from the editor palette so they read in light and dark schemes alike. */
+  --dbml-sticky-bg: color-mix(in srgb, #ffd84d 32%, var(--dbml-node-bg));
+  --dbml-sticky-fg: var(--dbml-fg);
+  --dbml-sticky-border: color-mix(in srgb, #e6b800 55%, var(--dbml-border));
   --xy-background-color: var(--dbml-bg);
   --xy-background-pattern-color: var(--dbml-border);
   --xy-edge-stroke: var(--dbml-edge);

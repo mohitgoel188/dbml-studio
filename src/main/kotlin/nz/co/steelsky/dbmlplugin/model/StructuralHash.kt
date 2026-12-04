@@ -23,6 +23,7 @@ fun SchemaModel.structuralHash(): String {
     groups.sortedBy { it.name }.forEach { g ->
         sb.append("G:").append(g.name).append('=').append(g.tableKeys.sorted().joinToString(",")).append(';')
     }
+    notes.map { it.name }.sorted().forEach { sb.append("N:").append(it).append(';') }
     val digest = MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { "%02x".format(it) }
 }

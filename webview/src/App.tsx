@@ -1,11 +1,13 @@
 import {
+  applyNodeChanges,
   Background,
-  ControlButton,
-  Controls,
   MiniMap,
+  type NodeChange,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useReactFlow,
+  type Viewport as FlowViewport,
   ViewportPortal,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
@@ -15,34 +17,43 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import "./App.css";
 import "./theme.css";
+import { CanvasControls } from "./CanvasControls";
+import { ColourPalette, type ColourTarget } from "./ColourPalette";
+import type { DetailLevel } from "./detail";
+import { DetailContext } from "./detailContext";
+import { buildDisplay, positionsForMissing } from "./display";
 import { MarkerDefs } from "./edges/markers";
 import { applyEdgeStyling, withHighlight } from "./edges/cardinality";
 import { customTokens } from "./edges/markerVariants";
 import StubEdge from "./edges/StubEdge";
+import { type ExportFormat, renderDiagram } from "./exportImage";
 import { GroupHulls } from "./groups/GroupHulls";
-import { computeHulls, type Hull } from "./groups/hulls";
+import { computeHulls } from "./groups/hulls";
 import { HighlightContext } from "./highlight";
-import { layout } from "./layout";
+import { postToHost } from "./host";
+import { DEFAULT_ASPECT_RATIO, layout } from "./layout";
+import { type LayoutFile, parseLayout, type Point, serializeLayout, type Viewport } from "./layoutFile";
 import { nodeTypes } from "./nodes";
 import type { SchemaModel } from "./schema";
 import { EMPTY_HIGHLIGHT, type Highlight, highlightFor } from "./selection";
 import { applyTheme } from "./theme";
+import { Toolbar } from "./Toolbar";
 import { Tooltip, useTooltip } from "./tooltip";
-import { type FlowEdge, type FlowNode, toFlow } from "./transform";
+import { type FlowEdge, type FlowNode, noteNodeId, toFlow } from "./transform";
 
 declare global {
   interface Window {
     render: (json: string, structuralHash: string) => void;
     applyTheme: (vars: Record<string, string>) => void;
-    __onNavigate?: (payload: {
-      kind: "table" | "column" | "enum";
-      offset: number;
-    }) => void;
+    loadLayout: (json: string | null) => void;
+    setFullscreen?: (on: boolean) => void;
+    __onNavigate?: (payload: { kind: string; offset: number }) => void;
     __dbmlReady?: boolean;
   }
 }
@@ -61,6 +72,40 @@ const edgeTypes = { stub: StubEdge };
  * for unamplified deltas. Tune this one constant if panning feels wrong.
  */
 const PAN_ON_SCROLL_SPEED = 0.05;
+const SAVE_DEBOUNCE_MS = 500;
+const NOTE_NAME_PREFIX = "note_";
+const UI_PREFS_KEY = "dbml-studio.ui";
+
+interface UiPrefs {
+  minimap: boolean;
+  hidden: boolean;
+}
+
+/** Per-viewer chrome preferences. Browser storage may be unavailable in JCEF, so failures fall back. */
+function readUiPrefs(): UiPrefs {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(UI_PREFS_KEY) ?? "{}") as Partial<UiPrefs>;
+    return { minimap: raw.minimap !== false, hidden: raw.hidden === true };
+  } catch {
+    return { minimap: true, hidden: false };
+  }
+}
+
+function writeUiPrefs(prefs: UiPrefs): void {
+  try {
+    window.localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Storage blocked: the preference simply lasts for this session.
+  }
+}
+
+/** Width / height of the canvas, which the auto-layout aims to fill; clamped to sane shapes. */
+function canvasAspectRatio(): number {
+  const el = document.querySelector(".react-flow");
+  const rect = el?.getBoundingClientRect();
+  if (!rect || rect.width < 1 || rect.height < 1) return DEFAULT_ASPECT_RATIO;
+  return Math.min(Math.max(rect.width / rect.height, 0.6), 3);
+}
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -75,117 +120,312 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-interface RenderState {
+interface Model {
+  schema: SchemaModel | null;
   nodes: FlowNode[];
   edges: FlowEdge[];
-  hulls: Hull[];
   banner: string | null;
 }
 
-function Diagram() {
-  const [state, setState] = useState<RenderState>({
-    nodes: [],
-    edges: [],
-    hulls: [],
-    banner: null,
-  });
-  const lastHash = useRef<string | null>(null);
-  const groupsRef = useRef<SchemaModel["groups"]>([]);
-  const schemaRef = useRef<SchemaModel | null>(null);
-  const [highlight, setHighlight] = useState<Highlight>(EMPTY_HIGHLIGHT);
-  const [showMiniMap, setShowMiniMap] = useState(true);
+const EMPTY_MODEL: Model = { schema: null, nodes: [], edges: [], banner: null };
 
-  const doRender = useCallback(async (json: string, hash: string) => {
+/**
+ * Canvas state that must survive re-renders without triggering them: node positions, the viewport
+ * and whether a sidecar exists. Positions are the source of truth for where nodes sit; React Flow's
+ * own node list is rebuilt from them.
+ */
+function useLayoutState(model: Model, detail: DetailLevel, collapsed: ReadonlySet<string>) {
+  const positions = useRef(new Map<string, Point>());
+  const viewport = useRef<Viewport | undefined>(undefined);
+  const hasSidecar = useRef(false);
+  const latest = useRef({ model, detail, collapsed });
+  latest.current = { model, detail, collapsed };
+  const timer = useRef<number | undefined>(undefined);
+
+  const save = useCallback(() => {
+    hasSidecar.current = true;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      const { model: m, detail: d, collapsed: c } = latest.current;
+      // Mid-edit parse errors can make a table vanish for a moment; keep its position until the
+      // file parses cleanly again, and only then drop entries for nodes that are really gone.
+      const prune = m.schema !== null && m.schema.parseErrorCount === 0;
+      const ids = new Set(m.nodes.map((n) => n.id));
+      const nodes = Object.fromEntries([...positions.current].filter(([id]) => !prune || ids.has(id)));
+      const file: LayoutFile = { version: 1, nodes, viewport: viewport.current, detailLevel: d, collapsedGroups: [...c] };
+      postToHost({ type: "saveLayout", layout: serializeLayout(file) });
+    }, SAVE_DEBOUNCE_MS);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return { positions, viewport, hasSidecar, save };
+}
+
+function Diagram() {
+  const [model, setModel] = useState<Model>(EMPTY_MODEL);
+  const [display, setDisplay] = useState<{ nodes: FlowNode[]; edges: FlowEdge[] }>({ nodes: [], edges: [] });
+  const [detail, setDetail] = useState<DetailLevel>("all");
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [layoutTick, setLayoutTick] = useState(0);
+  const [highlight, setHighlight] = useState<Highlight>(EMPTY_HIGHLIGHT);
+  const [ui, setUi] = useState<UiPrefs>(readUiPrefs);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [palette, setPalette] = useState<ColourTarget | null>(null);
+  const { positions, viewport, hasSidecar, save } = useLayoutState(model, detail, collapsed);
+  const detailRef = useRef(detail);
+  const measuredDetail = useRef(detail);
+  const pendingViewport = useRef<Viewport | undefined>(undefined);
+  const fitted = useRef(false);
+  const rf = useReactFlow();
+  const nodesInitialized = useNodesInitialized();
+  detailRef.current = detail;
+
+  const doRender = useCallback(async (json: string) => {
     let schema: SchemaModel;
     try {
       schema = JSON.parse(json) as SchemaModel;
     } catch {
-      setState((s) => ({ ...s, banner: "Could not render: invalid schema data." }));
+      setModel((m) => ({ ...m, banner: "Could not render: invalid schema data." }));
       return;
     }
     try {
       const { nodes, edges, danglingCount } = toFlow(schema);
       const styledEdges = edges.map(applyEdgeStyling);
-      groupsRef.current = schema.groups;
-      schemaRef.current = schema;
-
       const parts: string[] = [];
       if (schema.parseErrorCount > 0) parts.push(`${schema.parseErrorCount} parse error(s)`);
       if (danglingCount > 0) parts.push(`${danglingCount} unresolved relation(s)`);
-      const banner = parts.length ? parts.join(", ") : null;
 
-      if (hash === lastHash.current) {
-        setState((prev) => {
-          const positions = new Map(prev.nodes.map((n) => [n.id, n.position]));
-          const merged = nodes.map((n) => ({
-            ...n,
-            position: positions.get(n.id) ?? n.position,
-          }));
-          return {
-            nodes: merged,
-            edges: styledEdges,
-            hulls: computeHulls(groupsRef.current, merged),
-            banner,
-          };
-        });
-        return;
+      const missing = positionsForMissing(nodes, positions.current, detailRef.current);
+      if (missing === null) {
+        const laid = await layout(nodes, styledEdges, schema.groups, detailRef.current, canvasAspectRatio());
+        for (const n of laid) positions.current.set(n.id, n.position);
+      } else {
+        for (const [id, p] of missing) positions.current.set(id, p);
       }
-
-      const positioned = await layout(nodes, styledEdges, schema.groups);
-      lastHash.current = hash;
-      setState({
-        nodes: positioned,
-        edges: styledEdges,
-        hulls: computeHulls(groupsRef.current, positioned),
-        banner,
-      });
+      setModel({ schema, nodes, edges: styledEdges, banner: parts.length ? parts.join(", ") : null });
     } catch (e) {
       // Surface transform/layout failures instead of leaving a blank canvas.
-      setState((s) => ({ ...s, banner: `Render error: ${String(e)}` }));
+      setModel((m) => ({ ...m, banner: `Render error: ${String(e)}` }));
     }
-  }, []);
+  }, [positions]);
+
+  const loadLayout = useCallback((json: string | null) => {
+    const saved = parseLayout(json);
+    hasSidecar.current = json !== null;
+    positions.current = new Map(Object.entries(saved.nodes));
+    viewport.current = saved.viewport;
+    pendingViewport.current = saved.viewport;
+    fitted.current = false;
+    if (saved.detailLevel) setDetail(saved.detailLevel);
+    setCollapsed(new Set(saved.collapsedGroups ?? []));
+  }, [positions, viewport, hasSidecar]);
 
   useEffect(() => {
-    window.render = (json, hash) => void doRender(json, hash);
+    window.render = (json) => void doRender(json);
     window.applyTheme = (vars) => applyTheme(vars);
+    window.loadLayout = loadLayout;
+    window.setFullscreen = setFullscreen;
     // Handshake: set a flag AND dispatch the event so the host wins either race
     // (host attaches its listener before or after this effect runs).
     window.__dbmlReady = true;
     window.dispatchEvent(new Event("dbml-webview-ready"));
-    return () => {
-      // leave stubs in place; Phase 3 owns lifecycle
-    };
-  }, [doRender]);
+  }, [doRender, loadLayout]);
 
-  const onPaneClickCapture = useCallback((e: ReactMouseEvent) => {
-    const el = (e.target as HTMLElement).closest("[data-kind]") as HTMLElement | null;
-    if (!el) return;
-    const kind = el.getAttribute("data-kind") as "table" | "column" | "enum";
-    const offset = Number(el.getAttribute("data-offset"));
-    if (Number.isFinite(offset) && window.__onNavigate) window.__onNavigate({ kind, offset });
+  useEffect(() => {
+    const keepMeasured = measuredDetail.current === detail;
+    measuredDetail.current = detail;
+    const groups = model.schema?.groups ?? [];
+    setDisplay((prev) =>
+      buildDisplay(model.nodes, model.edges, groups, positions.current, collapsed, prev.nodes, keepMeasured),
+    );
+  }, [model, collapsed, detail, layoutTick, positions]);
 
-    const table = el.getAttribute("data-table");
-    const column = el.getAttribute("data-column");
-    const schema = schemaRef.current;
-    if (kind === "column" && table && column && schema) {
-      setHighlight(highlightFor(schema, { kind: "column", table, column }));
-    }
+  // First paint: restore the saved viewport, or fit everything when there is none.
+  useEffect(() => {
+    if (!nodesInitialized || fitted.current || display.nodes.length === 0) return;
+    fitted.current = true;
+    if (pendingViewport.current) void rf.setViewport(pendingViewport.current);
+    else void rf.fitView();
+  }, [nodesInitialized, display.nodes.length, rf]);
+
+  const onNodesChange = useCallback((changes: NodeChange[]) => {
+    setDisplay((d) => ({ ...d, nodes: applyNodeChanges(changes, d.nodes) as FlowNode[] }));
   }, []);
+
+  const onNodeDragStop = useCallback(
+    (_: MouseEvent | TouchEvent, _node: FlowNode, dragged: FlowNode[]) => {
+      for (const n of dragged) if (n.type !== "groupCard") positions.current.set(n.id, n.position);
+      save();
+    },
+    [positions, save],
+  );
+
+  const onMoveEnd = useCallback(
+    (_: MouseEvent | TouchEvent | null, vp: FlowViewport) => {
+      viewport.current = vp;
+      if (hasSidecar.current) save();
+    },
+    [viewport, hasSidecar, save],
+  );
+
+  const toggleGroup = useCallback(
+    (name: string) => {
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (!next.delete(name)) next.add(name);
+        return next;
+      });
+      save();
+    },
+    [save],
+  );
+
+  const changeDetail = useCallback(
+    (level: DetailLevel) => {
+      setDetail(level);
+      save();
+    },
+    [save],
+  );
+
+  const autoLayout = useCallback(async () => {
+    setBusy(true);
+    try {
+      const laid = await layout(model.nodes, model.edges, model.schema?.groups ?? [], detail, canvasAspectRatio());
+      positions.current = new Map(laid.map((n) => [n.id, n.position]));
+      setLayoutTick((t) => t + 1);
+      save();
+      window.setTimeout(() => void rf.fitView({ duration: 300 }), 50);
+    } catch (e) {
+      setModel((m) => ({ ...m, banner: `Auto-layout failed: ${String(e)}` }));
+    } finally {
+      setBusy(false);
+    }
+  }, [model, detail, positions, save, rf]);
+
+  const addNote = useCallback(
+    (at?: Point) => {
+      const taken = new Set((model.schema?.notes ?? []).map((n) => n.name));
+      let i = taken.size + 1;
+      while (taken.has(`${NOTE_NAME_PREFIX}${i}`)) i += 1;
+      const name = `${NOTE_NAME_PREFIX}${i}`;
+      const pos = at ?? rf.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 3 });
+      // Record the position first: the note arrives with the next render, after the IDE edits the file.
+      positions.current.set(noteNodeId(name), pos);
+      save();
+      postToHost({ type: "addStickyNote", name, text: "New note" });
+    },
+    [model.schema, positions, save, rf],
+  );
+
+  const exportAs = useCallback(
+    async (format: ExportFormat) => {
+      setBusy(true);
+      try {
+        const dataUrl = await renderDiagram(format, display.nodes);
+        if (window.__host) {
+          postToHost({ type: "export", dataUrl });
+        } else {
+          const a = document.createElement("a");
+          a.href = dataUrl;
+          a.download = `diagram.${format}`;
+          a.click();
+        }
+      } catch (e) {
+        setModel((m) => ({ ...m, banner: `Export failed: ${String(e)}` }));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [display.nodes],
+  );
+
+  const updateUi = useCallback((change: Partial<UiPrefs>) => {
+    setUi((prev) => {
+      const next = { ...prev, ...change };
+      writeUiPrefs(next);
+      return next;
+    });
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    // The IDE owns full screen (diagram-only split + tool windows hidden) and reports the new state
+    // back through window.setFullscreen; outside the IDE only the button state changes.
+    if (window.__host) postToHost({ type: "toggleFullscreen" });
+    else setFullscreen((f) => !f);
+  }, []);
+
+  const onClickCapture = useCallback(
+    (e: ReactMouseEvent) => {
+      const target = e.target as HTMLElement;
+      const toggle = target.closest("[data-group-toggle]");
+      if (toggle) {
+        e.stopPropagation();
+        toggleGroup(toggle.getAttribute("data-group-toggle") ?? "");
+        return;
+      }
+      const el = target.closest("[data-kind]") as HTMLElement | null;
+      if (!el) return;
+      const kind = el.getAttribute("data-kind") ?? "";
+      const offset = Number(el.getAttribute("data-offset"));
+      if (Number.isFinite(offset) && window.__onNavigate) window.__onNavigate({ kind, offset });
+
+      const table = el.getAttribute("data-table");
+      const column = el.getAttribute("data-column");
+      if (kind === "column" && table && column && model.schema) {
+        setHighlight(highlightFor(model.schema, { kind: "column", table, column }));
+      }
+    },
+    [toggleGroup, model.schema],
+  );
+
+  const onContextMenu = useCallback((e: ReactMouseEvent) => {
+    const el = (e.target as HTMLElement).closest("[data-colour-kind]");
+    if (!el) return;
+    const offset = Number(el.getAttribute("data-colour-offset"));
+    if (!Number.isFinite(offset)) return;
+    e.preventDefault();
+    const kind = el.getAttribute("data-colour-kind") === "group" ? "group" : "table";
+    setPalette({ kind, offset, x: e.clientX, y: e.clientY });
+  }, []);
+
+  const onPickColour = useCallback(
+    (colour: string) => {
+      if (palette) {
+        const type = palette.kind === "table" ? "setHeaderColour" : "setGroupColour";
+        postToHost({ type, offset: palette.offset, colour });
+      }
+      setPalette(null);
+    },
+    [palette],
+  );
+
+  const onDoubleClick = useCallback(
+    (e: ReactMouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest(".react-flow__pane") || target.closest(".react-flow__node")) return;
+      addNote(rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }));
+    },
+    [addNote, rf],
+  );
 
   // Typed on the id alone: ReactFlow infers its onEdgeClick parameter from the edges prop, and
   // narrowing to FlowEdge here can trip variance. Only the id is needed.
-  const onEdgeClick = useCallback((_: ReactMouseEvent, edge: { id: string }) => {
-    const schema = schemaRef.current;
-    if (schema) setHighlight(highlightFor(schema, { kind: "edge", id: edge.id }));
-  }, []);
+  const onEdgeClick = useCallback(
+    (_: ReactMouseEvent, edge: { id: string }) => {
+      if (model.schema) setHighlight(highlightFor(model.schema, { kind: "edge", id: edge.id }));
+    },
+    [model.schema],
+  );
 
   const clearHighlight = useCallback(() => setHighlight(EMPTY_HIGHLIGHT), []);
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setHighlight(EMPTY_HIGHLIGHT);
+        if (fullscreen) toggleFullscreen();
         return;
       }
       // Zoom is deliberately keyboard- and button-only; see PAN_ON_SCROLL_SPEED above for why no
@@ -193,91 +433,89 @@ function Diagram() {
       if (!e.metaKey && !e.ctrlKey) return;
       if (e.key === "=" || e.key === "+") {
         e.preventDefault();
-        zoomIn();
+        void rf.zoomIn();
       } else if (e.key === "-" || e.key === "_") {
         e.preventDefault();
-        zoomOut();
+        void rf.zoomOut();
       } else if (e.key === "0") {
         e.preventDefault();
-        fitView();
+        void rf.fitView();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [zoomIn, zoomOut, fitView]);
+  }, [rf, fullscreen, toggleFullscreen]);
 
-  // React Flow's own control buttons label themselves with native title attributes, which never
-  // render in JCEF's offscreen browser, leaving the whole bar unlabelled in the IDE. Mirror them
-  // onto data-tip so the DOM tooltip covers them too.
-  useEffect(() => {
-    for (const button of document.querySelectorAll<HTMLElement>(
-      ".react-flow__controls-button[title]",
-    )) {
-      button.dataset.tip = button.title;
-    }
-  }, []);
+  const { tip, onMouseOver: onTipMouseOver, onMouseOut: onTipMouseOut } = useTooltip();
 
-  const {
-    tip,
-    onMouseOver: onTipMouseOver,
-    onMouseOut: onTipMouseOut,
-  } = useTooltip();
+  const hulls = useMemo(() => {
+    const open = (model.schema?.groups ?? []).filter((g) => !collapsed.has(g.name));
+    return computeHulls(open, display.nodes);
+  }, [model.schema, collapsed, display.nodes]);
 
-  const edges = state.edges.map((e) => (highlight.edges.has(e.id) ? withHighlight(e) : e));
+  const edges = display.edges.map((e) => (highlight.edges.has(e.id) ? withHighlight(e) : e));
 
   return (
     <HighlightContext.Provider value={highlight}>
-      <div
-        className="dbml-app"
-        onClickCapture={onPaneClickCapture}
-        onMouseOver={onTipMouseOver}
-        onMouseOut={onTipMouseOut}
-      >
-        {state.banner ? <div className="dbml-banner">{state.banner}</div> : null}
-        <Tooltip tip={tip} />
-        <MarkerDefs tokens={customTokens(state.edges)} />
-        <ReactFlow
-          nodes={state.nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onEdgeClick={onEdgeClick}
-          onPaneClick={clearHighlight}
-          zoomOnScroll={false}
-          panOnScroll
-          panOnScrollSpeed={PAN_ON_SCROLL_SPEED}
-          zoomOnPinch={false}
-          fitView
-          proOptions={{ hideAttribution: true }}
+      <DetailContext.Provider value={detail}>
+        <div
+          className="dbml-app"
+          onClickCapture={onClickCapture}
+          onContextMenu={onContextMenu}
+          onDoubleClick={onDoubleClick}
+          onMouseOver={onTipMouseOver}
+          onMouseOut={onTipMouseOut}
         >
-          <Background />
-          <Controls>
-            <ControlButton
-              onClick={() => setShowMiniMap((shown) => !shown)}
-              data-tip={showMiniMap ? "Hide the minimap" : "Show the minimap"}
-              aria-label={showMiniMap ? "Hide the minimap" : "Show the minimap"}
-            >
-              <svg viewBox="0 0 12 12" aria-hidden="true">
-                <rect
-                  x="1"
-                  y="1"
-                  width="10"
-                  height="10"
-                  rx="1"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.2"
-                />
-                <rect x="6.5" y="6.5" width="4" height="4" fill="currentColor" />
-              </svg>
-            </ControlButton>
-          </Controls>
-          {showMiniMap ? <MiniMap pannable zoomable /> : null}
-          <ViewportPortal>
-            <GroupHulls hulls={state.hulls} />
-          </ViewportPortal>
-        </ReactFlow>
-      </div>
+          {model.banner ? <div className="dbml-banner">{model.banner}</div> : null}
+          <Tooltip tip={tip} />
+          {palette ? <ColourPalette target={palette} onPick={onPickColour} onClose={() => setPalette(null)} /> : null}
+          <ReactFlow
+            nodes={display.nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodesChange={onNodesChange}
+            onNodeDragStop={onNodeDragStop}
+            onMoveEnd={onMoveEnd}
+            onEdgeClick={onEdgeClick}
+            onPaneClick={clearHighlight}
+            nodesConnectable={false}
+            zoomOnScroll={false}
+            zoomOnDoubleClick={false}
+            panOnScroll
+            panOnScrollSpeed={PAN_ON_SCROLL_SPEED}
+            zoomOnPinch={false}
+            minZoom={0.05}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background />
+            {ui.hidden ? null : (
+              <Toolbar
+                detail={detail}
+                onDetail={changeDetail}
+                onAutoLayout={() => void autoLayout()}
+                onAddNote={() => addNote()}
+                onExport={(f) => void exportAs(f)}
+                busy={busy}
+              />
+            )}
+            <CanvasControls
+              hidden={ui.hidden}
+              onHiddenChange={(hidden) => updateUi({ hidden })}
+              minimap={ui.minimap}
+              onMinimapChange={(minimap) => updateUi({ minimap })}
+              fullscreen={fullscreen}
+              onToggleFullscreen={toggleFullscreen}
+            />
+            {ui.minimap && !ui.hidden ? <MiniMap pannable zoomable /> : null}
+            <ViewportPortal>
+              {/* Inside the viewport so image export, which clones this element, keeps the markers. */}
+              <MarkerDefs tokens={customTokens(display.edges)} />
+              <GroupHulls hulls={hulls} />
+            </ViewportPortal>
+          </ReactFlow>
+        </div>
+      </DetailContext.Provider>
     </HighlightContext.Provider>
   );
 }

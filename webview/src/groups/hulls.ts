@@ -5,6 +5,9 @@ import { tableNodeId } from "../transform";
 export interface Hull {
   name: string;
   colour?: string;
+  note?: string;
+  /** Source offset of the TableGroup declaration, for navigation and colour edits. */
+  offset?: number;
   x: number;
   y: number;
   width: number;
@@ -39,8 +42,9 @@ export function computeHulls(
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const m of members) {
-      const w = m.width ?? 240;
-      const h = m.height ?? 80;
+      // Prefer React Flow's measured size: the detail level changes a table's height after layout.
+      const w = m.measured?.width ?? m.width ?? 240;
+      const h = m.measured?.height ?? m.height ?? 80;
       minX = Math.min(minX, m.position.x);
       minY = Math.min(minY, m.position.y);
       maxX = Math.max(maxX, m.position.x + w);
@@ -49,6 +53,8 @@ export function computeHulls(
     hulls.push({
       name: group.name,
       colour: group.color,
+      note: group.note,
+      offset: group.sourceOffset,
       x: minX - pad,
       y: minY - padTop,
       width: maxX - minX + pad * 2,

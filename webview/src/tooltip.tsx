@@ -1,4 +1,4 @@
-import { type MouseEvent as ReactMouseEvent, useCallback, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, useCallback, useLayoutEffect, useRef, useState } from "react";
 
 export interface Tip {
   text: string;
@@ -42,10 +42,24 @@ export function useTooltip() {
  * and escapes the node's `overflow: hidden` instead of being clipped at the node's edge.
  */
 export function Tooltip({ tip }: { tip: Tip | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+  // Centred on its anchor, then nudged back inside the window: a control at the canvas edge would
+  // otherwise push half its tooltip off-screen.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !tip) return;
+    const half = el.offsetWidth / 2;
+    const left = tip.x - half;
+    const right = tip.x + half;
+    setShift(left < EDGE_GAP ? EDGE_GAP - left : right > window.innerWidth - EDGE_GAP ? window.innerWidth - EDGE_GAP - right : 0);
+  }, [tip]);
   if (!tip) return null;
   return (
-    <div className="dbml-tooltip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
+    <div ref={ref} className="dbml-tooltip" role="tooltip" style={{ left: tip.x + shift, top: tip.y }}>
       {tip.text}
     </div>
   );
 }
+
+const EDGE_GAP = 8;

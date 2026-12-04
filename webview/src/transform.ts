@@ -3,12 +3,24 @@ import type {
   Cardinality,
   EnumModel,
   RelationModel,
+  GroupModel,
   SchemaModel,
+  StickyNoteModel,
   TableModel,
 } from "./schema";
+import { relationColumns } from "./detail";
 
 export interface TableNodeData extends Record<string, unknown> {
   table: TableModel;
+  /** Columns that take part in a relation; shown at the "keys" detail level alongside the PK. */
+  keyColumns?: string[];
+}
+export interface NoteNodeData extends Record<string, unknown> {
+  note: StickyNoteModel;
+}
+export interface GroupCardData extends Record<string, unknown> {
+  group: GroupModel;
+  tableCount: number;
 }
 export interface EnumNodeData extends Record<string, unknown> {
   enum: EnumModel;
@@ -16,7 +28,9 @@ export interface EnumNodeData extends Record<string, unknown> {
 
 export type FlowNode =
   | Node<TableNodeData, "table">
-  | Node<EnumNodeData, "enum">;
+  | Node<EnumNodeData, "enum">
+  | Node<NoteNodeData, "note">
+  | Node<GroupCardData, "groupCard">;
 
 export interface EdgeData extends Record<string, unknown> {
   cardinality: Cardinality;
@@ -38,6 +52,7 @@ export interface FlowData {
 
 export const tableNodeId = (key: string): string => key;
 export const enumNodeId = (key: string): string => `enum:${key}`;
+export const noteNodeId = (name: string): string => `note:${name}`;
 export const columnHandleId = (columnName: string): string => columnName;
 
 /** Edge id for a relation. Shared with selection.ts so the format cannot drift. */
@@ -49,19 +64,26 @@ export const columnRowId = (tableKey: string, column: string): string => `${tabl
 export function toFlow(schema: SchemaModel): FlowData {
   const tableKeys = new Set(schema.tables.map((t) => t.key));
   const enumKeys = new Set(schema.enums.map((e) => e.key));
+  const keyColumns = relationColumns(schema);
 
   const nodes: FlowNode[] = [
     ...schema.tables.map<FlowNode>((table) => ({
       id: tableNodeId(table.key),
       type: "table",
       position: { x: 0, y: 0 },
-      data: { table },
+      data: { table, keyColumns: [...(keyColumns.get(table.key) ?? [])] },
     })),
     ...schema.enums.map<FlowNode>((e) => ({
       id: enumNodeId(e.key),
       type: "enum",
       position: { x: 0, y: 0 },
       data: { enum: e },
+    })),
+    ...(schema.notes ?? []).map<FlowNode>((note) => ({
+      id: noteNodeId(note.name),
+      type: "note",
+      position: { x: 0, y: 0 },
+      data: { note },
     })),
   ];
 

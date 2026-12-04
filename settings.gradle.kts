@@ -1,1 +1,1 @@
-rootProject.name = "dbml-plugin"
+rootProject.name = "dbml-studio"

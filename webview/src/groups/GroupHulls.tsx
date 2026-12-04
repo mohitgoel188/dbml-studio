@@ -38,9 +38,18 @@ export function GroupHulls({ hulls }: { hulls: Hull[] }) {
               border: `1px solid ${h.colour ?? "var(--dbml-border)"}`,
               padding: "1px 6px",
               borderRadius: 9,
+              // The hull ignores the pointer; its chip is the group's handle: click to collapse,
+              // right-click to recolour, hover for the group note.
+              pointerEvents: "auto",
+              cursor: "pointer",
             }}
+            data-group-toggle={h.name}
+            data-tip={h.note ? `${h.note}\n\nClick to collapse` : "Click to collapse"}
+            data-colour-kind={h.offset === undefined ? undefined : "group"}
+            data-colour-offset={h.offset}
           >
-            {h.name}
+            <span aria-hidden="true">▾ </span>
+            <span>{h.name}</span>
           </div>
         </div>
       ))}

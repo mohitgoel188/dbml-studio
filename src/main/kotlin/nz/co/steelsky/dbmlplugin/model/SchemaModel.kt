@@ -69,6 +69,15 @@ data class GroupModel(
     val sourceOffset: Int,
     /** Lower-case `#rrggbb` from the DBML table group `color` setting, or null when unset. */
     val color: String? = null,
+    /** Group note from a body `Note:` or a `[note: …]` setting, quotes stripped; null when absent. */
+    val note: String? = null,
+)
+
+/** A top-level named note (`Note name { '''…''' }`), drawn as a sticky note on the canvas. */
+data class StickyNoteModel(
+    val name: String,
+    val text: String,
+    val sourceOffset: Int,
 )
 
 data class SchemaModel(
@@ -77,4 +86,5 @@ data class SchemaModel(
     val relations: List<RelationModel>,
     val groups: List<GroupModel>,
     val parseErrorCount: Int,
+    val notes: List<StickyNoteModel> = emptyList(),
 )

@@ -12,6 +12,7 @@ import nz.co.steelsky.dbmlplugin.psi.DbmlColumnSetting
 import nz.co.steelsky.dbmlplugin.psi.DbmlEnumDefinition
 import nz.co.steelsky.dbmlplugin.psi.DbmlEnumValue
 import nz.co.steelsky.dbmlplugin.psi.DbmlIndexDefinition
+import nz.co.steelsky.dbmlplugin.psi.DbmlNamedNote
 import nz.co.steelsky.dbmlplugin.psi.DbmlNoteValue
 import nz.co.steelsky.dbmlplugin.psi.DbmlRefColumnNames
 import nz.co.steelsky.dbmlplugin.psi.DbmlRefDefinition
@@ -64,7 +65,31 @@ object SchemaExtractor {
             relations = extractRelations(file, resolver),
             groups = PsiTreeUtil.getChildrenOfTypeAsList(file, DbmlTableGroup::class.java).map(::extractGroup),
             parseErrorCount = PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java).size,
+            notes = PsiTreeUtil.getChildrenOfTypeAsList(file, DbmlNamedNote::class.java).mapNotNull(::extractStickyNote),
         )
+    }
+
+    private fun extractStickyNote(n: DbmlNamedNote): StickyNoteModel? {
+        // The first child is the NOTE keyword, which IDENTIFIER_TOKENS also admits, so skip it.
+        val name = n.node.getChildren(IDENTIFIER_TOKENS).drop(1).firstOrNull()?.text ?: return null
+        val body = n.text.substringAfter('{', "").substringBeforeLast('}', "")
+        return StickyNoteModel(
+            name = unquote(name),
+            text = DbmlStrings.literalText(body),
+            sourceOffset = n.textRange.startOffset,
+        )
+    }
+
+    /** A group's note from its body `Note` (either form) or, failing that, its `[note: …]` setting. */
+    private fun groupNote(g: DbmlTableGroup): String? {
+        val bodyNote = PsiTreeUtil.getChildrenOfTypeAsList(g, DbmlNoteValue::class.java).firstOrNull()
+        if (bodyNote != null) {
+            val text = bodyNote.text.trim().removePrefix(":").trim().removeSurrounding("{", "}")
+            return DbmlStrings.literalText(text)
+        }
+        val setting = g.tableGroupSettings?.tableGroupSettingList
+            ?.firstOrNull { it.node.findChildByType(DbmlTypes.NOTE) != null } ?: return null
+        return DbmlStrings.literalText(setting.text.substringAfter(':'))
     }
 
     private fun extractTable(t: DbmlTableDefinition): TableModel {
@@ -256,6 +281,7 @@ object SchemaExtractor {
         tableKeys = g.tableGroupEntryList.map { normalize(it.tableName.text) },
         sourceOffset = g.textRange.startOffset,
         color = g.tableGroupSettings?.tableGroupSettingList.colourOf(DbmlTypes.COLOR),
+        note = groupNote(g),
     )
 
     private fun groupName(g: DbmlTableGroup): String =

@@ -19,12 +19,14 @@ class DbmlPreviewFileEditorProvider : FileEditorProvider, DumbAware {
     override fun createEditor(project: Project, file: VirtualFile): FileEditor {
         val textEditor = TextEditorProvider.getInstance().createEditor(project, file) as TextEditor
         val preview = DbmlPreviewFileEditor(project, file)
-        return TextEditorWithPreview(
+        val split = TextEditorWithPreview(
             textEditor,
             preview,
             "DBML Preview",
             TextEditorWithPreview.Layout.SHOW_EDITOR_AND_PREVIEW,
         )
+        preview.splitEditor = split
+        return split
     }
 
     override fun getEditorTypeId(): String = "dbml-preview"
