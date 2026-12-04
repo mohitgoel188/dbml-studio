@@ -15,6 +15,15 @@
 - Sticky notes rendered from top-level `Note name { ... }`; added from the toolbar or by double-clicking the canvas
 - Right-click colour palette that writes `headercolor` / group `color` back into the DBML source
 - PNG and SVG export
+- Each detail level keeps its own arrangement and viewport; a level is laid out the first time it is shown
+- Readability-first auto-layout: groups laid out as compact boxes, arrangement chosen to keep text largest at fit
+- Hover cards for columns (type, constraints, default, note, relations, indexes) and tables; ⓘ mark on columns with a note
+- Delete sticky notes with their × button, a right-click menu or the Delete key
+- Canvas controls: zoom, fit, minimap, full screen (diagram only, tool windows hidden) and hide controls; redesigned toolbar with an export menu
+
+### Fixed
+
+- Table and column notes written as `'…'` or `'''…'''` no longer show their quotes
 
 ## [0.3.0] - 2026-10-12
 
