@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-04
+
+### Changed
+
+- New plugin icon (the DBML logo stays as the `.dbml` file icon)
+- Shorter Marketplace description, linking to the feature tour
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

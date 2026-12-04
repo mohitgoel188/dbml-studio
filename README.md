@@ -14,21 +14,15 @@ cards and export, with diagram edits written back to the `.dbml` source.
 > Install either this plugin or upstream **DBML**, not both: they register the same `.dbml` file type.
 
 <!-- Plugin description -->
-[DBML](https://dbml.dbdiagram.io/) editor and interactive ER canvas for JetBrains IDEs: no account, no paid tier, everything stays in your repository.
+Write [DBML](https://dbml.dbdiagram.io/) as text and see it as an interactive ER diagram beside it. Free and local: no account, and the layout is saved next to your schema.
 
-- Split editor: DBML source beside a live diagram that updates as you type (editor, split, or diagram-only)
-- Drag tables freely; positions, viewport, detail level and collapsed groups persist in `<file>.dbml.layout.json` beside the source, so the layout is versioned with the schema
-- Each detail level keeps its own arrangement: names-only boxes pack tightly instead of keeping gaps sized for full tables
-- Auto-layout (ELK) on demand; tables added later are placed beside the existing layout instead of reshuffling it
-- Detail levels: table names only, keys only (PK + relation columns), or all fields
-- TableGroups drawn as coloured regions; click the label to collapse a group into one card (its relations re-attach to the card), hover for the group note
-- Hover a column or table for a detail card: type, constraints, default, note, relations with cardinality, and indexes; columns with a note carry a ⓘ mark
-- Sticky notes from DBML `Note name { ... }`; add one from the toolbar or by double-clicking the canvas, delete one with its ×, the right-click menu or the Delete key
-- Right-click a table header or group label to pick a colour; it is written back to the DBML as `headercolor` / `color` (undoable)
-- Export the whole diagram as PNG or SVG
-- Canvas controls: zoom, fit, minimap, full screen (diagram only, tool windows hidden) and a hide-everything toggle
-- Click the diagram to jump to the matching table, column, enum, group or note in the source
-- Syntax highlighting, error highlighting, colour preview and picker, brace matching, commenting
+- Split editor with a live diagram that updates as you type
+- Drag tables, auto-layout, and saved layouts for each detail level (names, keys, all fields)
+- TableGroups, sticky notes, and header and group colours, written back to your DBML
+- Hover cards for columns and tables; click any item to jump to its source
+- PNG and SVG export
+
+[Feature tour with screenshots](https://github.com/mohitgoel188/dbml-studio#features)
 <!-- Plugin description end -->
 
 ## Features
