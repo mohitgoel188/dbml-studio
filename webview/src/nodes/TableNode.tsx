@@ -44,7 +44,8 @@ export default function TableNode({ data }: Props) {
         style={headerStyle}
         data-kind="table"
         data-offset={table.sourceOffset}
-        data-tip={table.note}
+        data-card="table"
+        data-table={table.key}
         data-colour-kind="table"
         data-colour-offset={table.sourceOffset}
       >
@@ -74,7 +75,7 @@ export default function TableNode({ data }: Props) {
           data-table={table.key}
           data-column={col.name}
           data-offset={col.sourceOffset}
-          data-tip={col.note}
+          data-card="column"
         >
           <Handle type="target" position={Position.Left} id={col.name} />
           {col.pk ? <Badge kind="pk" /> : null}

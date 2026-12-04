@@ -49,12 +49,14 @@ describe("TableNode", () => {
 
   // data-tip, not title: a native tooltip never renders in JCEF's offscreen browser, so the webview
   // draws its own from this attribute. See useTooltip in src/tooltip.tsx.
-  it("exposes notes for the tooltip", () => {
+  it("marks the header and rows for the hover card", () => {
     renderNode();
     const header = screen.getByText(/users/).closest("[data-kind='table']")!;
-    expect(header).toHaveAttribute("data-tip", "application users");
+    expect(header).toHaveAttribute("data-card", "table");
+    expect(header).toHaveAttribute("data-table", "users");
     const emailRow = screen.getByText("email").closest("[data-kind='column']")!;
-    expect(emailRow).toHaveAttribute("data-tip", "login email");
+    expect(emailRow).toHaveAttribute("data-card", "column");
+    expect(emailRow).toHaveAttribute("data-column", "email");
   });
 
   it("renders indexes in a footer", () => {

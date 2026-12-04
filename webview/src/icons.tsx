@@ -12,6 +12,8 @@ const paths = {
   note: "M3 2h10v8l-4 4H3zM9 14v-4h4",
   export: "M8 2v8M5 7l3 3 3-3M3 12v2h10v-2",
   chevron: "M4 6l4 4 4-4",
+  column: "M2.5 2.5h11v11h-11zM8 2.5v11",
+  table: "M2.5 2.5h11v11h-11zM2.5 6h11M6.5 6v7.5",
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -72,4 +72,29 @@ class SchemaExtractorNotesTest : BasePlatformTestCase() {
         val b = extract("Note one {\n  'y'\n}").structuralHash()
         assertEquals(a, b)
     }
+
+    fun testStripsQuotesFromTableAndColumnNotes() {
+        val model = extract(
+            """
+            Table a {
+              id int [note: 'single \'quoted\'']
+              Note: 'Table note'
+            }
+            Table b {
+              id int [note: "double"]
+              Note {
+                '''
+                Line one
+                Line two
+                '''
+              }
+            }
+            """.trimIndent(),
+        )
+        val (a, b) = model.tables
+        assertEquals("Table note", a.note)
+        assertEquals("single 'quoted'", a.columns.single().note)
+        assertEquals("Line one\nLine two", b.note)
+        assertEquals("double", b.columns.single().note)
+    }
 }

@@ -37,6 +37,7 @@ import { type ExportFormat, renderDiagram } from "./exportImage";
 import { GroupHulls } from "./groups/GroupHulls";
 import { computeHulls } from "./groups/hulls";
 import { HighlightContext } from "./highlight";
+import { HoverCard, useHoverCard } from "./HoverCard";
 import { postToHost } from "./host";
 import { DEFAULT_ASPECT_RATIO, layout } from "./layout";
 import {
@@ -581,6 +582,14 @@ function Diagram() {
   }, [rf, fullscreen, toggleFullscreen]);
 
   const { tip, onMouseOver: onTipMouseOver, onMouseOut: onTipMouseOut } = useTooltip();
+  const card = useHoverCard(model.schema);
+  const onMouseOver = useCallback(
+    (e: ReactMouseEvent) => {
+      onTipMouseOver(e);
+      card.onMouseOver(e);
+    },
+    [onTipMouseOver, card.onMouseOver],
+  );
 
   const hulls = useMemo(() => {
     const open = (model.schema?.groups ?? []).filter((g) => !collapsed.has(g.name));
@@ -597,11 +606,15 @@ function Diagram() {
           onClickCapture={onClickCapture}
           onContextMenu={onContextMenu}
           onDoubleClick={onDoubleClick}
-          onMouseOver={onTipMouseOver}
+          onMouseOver={onMouseOver}
           onMouseOut={onTipMouseOut}
+          onMouseLeave={card.hide}
+          onMouseDownCapture={card.hide}
+          onWheelCapture={card.hide}
         >
           {model.banner ? <div className="dbml-banner">{model.banner}</div> : null}
           <Tooltip tip={tip} />
+          <HoverCard anchor={card.anchor} />
           {palette ? <ColourPalette target={palette} onPick={onPickColour} onClose={() => setPalette(null)} /> : null}
           {menu ? <ContextMenu target={menu} onClose={() => setMenu(null)} /> : null}
           <ReactFlow

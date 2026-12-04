@@ -23,7 +23,8 @@ export function useTooltip() {
 
   const onMouseOver = useCallback((event: ReactMouseEvent) => {
     const el = (event.target as HTMLElement).closest?.("[data-tip]") as HTMLElement | null;
-    const text = el?.getAttribute("data-tip");
+    // Inside a table or column the hover card says more; a second bubble would only cover it.
+    const text = el?.closest("[data-card]") ? null : el?.getAttribute("data-tip");
     if (!el || !text) {
       setTip(null);
       return;

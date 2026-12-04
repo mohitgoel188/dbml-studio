@@ -156,4 +156,27 @@ describe("DBML Studio canvas", () => {
     expect(screen.getByRole("menuitem", { name: /PNG/ })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /SVG/ })).toBeInTheDocument();
   });
+
+  it("shows a detail card for a hovered column after a short pause", async () => {
+    await mount();
+    const row = document.querySelector('[data-card="column"][data-column="email"]') as HTMLElement;
+    fireEvent.mouseOver(row);
+    expect(screen.queryByRole("tooltip", { name: "Column email" })).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    const card = screen.getByRole("tooltip", { name: "Column email" });
+    expect(card).toHaveTextContent("Indexes");
+    fireEvent.mouseOver(document.querySelector(".react-flow__pane") as HTMLElement);
+    expect(screen.queryByRole("tooltip", { name: "Column email" })).toBeNull();
+  });
+
+  it("shows a table card with its group from the header", async () => {
+    await mount();
+    fireEvent.mouseOver(document.querySelector('[data-card="table"][data-table="users"]') as HTMLElement);
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.getByRole("tooltip", { name: /^Table users/ })).toHaveTextContent("core");
+  });
 });

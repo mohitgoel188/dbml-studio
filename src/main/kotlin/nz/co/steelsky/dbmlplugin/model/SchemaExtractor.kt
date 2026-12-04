@@ -125,7 +125,7 @@ object SchemaExtractor {
                 s.has(DbmlTypes.NOT) && s.has(DbmlTypes.NULL) -> notNull = true
                 s.has(DbmlTypes.INCREMENT) -> increment = true
                 s.has(DbmlTypes.DEFAULT) -> default = s.text.substringAfter(':').trim()
-                s.has(DbmlTypes.NOTE) -> note = unquote(s.text.substringAfter(':').trim())
+                s.has(DbmlTypes.NOTE) -> note = DbmlStrings.literalText(s.text.substringAfter(':'))
             }
         }
         return ColumnModel(
@@ -257,7 +257,7 @@ object SchemaExtractor {
             ?: a.text.trim().substringAfter(' ').trim()
 
     private fun noteText(n: DbmlNoteValue): String =
-        unquote(n.text.trim().removePrefix(":").trim().removeSurrounding("{", "}").trim())
+        DbmlStrings.literalText(n.text.trim().removePrefix(":").trim().removeSurrounding("{", "}"))
 
     private fun extractEnum(e: DbmlEnumDefinition): EnumModel {
         val nameEl = e.tableName
