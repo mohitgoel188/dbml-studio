@@ -8,7 +8,7 @@
     <!-- Upstream registers the same 'DBML' language and file type; loading both breaks both
          ("Language with ID 'DBML' is already registered"). Let the IDE refuse the pair instead. -->
     <incompatible-with>nz.co.steelsky.dbmlplugin</incompatible-with>
-    <!-- JCEF moved into the bundled Web Browser (JCEF) plugin in 2026.2; this alias exists since 2025.3.1. -->
+    <!-- JCEF lives in the bundled Web Browser (JCEF) plugin since 2026.2; this module alias resolves to it. -->
     <depends>com.intellij.modules.jcef</depends>
 
     <extensions defaultExtensionNs="com.intellij">

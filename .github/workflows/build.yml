@@ -48,7 +48,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: zulu
-          java-version: 21
+          java-version: 25
 
       # Set up Node for the visualisation webview build
       - name: Setup Node
@@ -105,7 +105,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: zulu
-          java-version: 21
+          java-version: 25
 
       # Set up Node for the visualisation webview build
       - name: Setup Node
@@ -168,7 +168,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: zulu
-          java-version: 21
+          java-version: 25
 
       # Set up Node for the visualisation webview build
       - name: Setup Node
@@ -223,7 +223,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: zulu
-          java-version: 21
+          java-version: 25
 
       # Set up Node for the visualisation webview build
       - name: Setup Node
@@ -269,7 +269,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: zulu
-          java-version: 21
+          java-version: 25
 
       # Setup Gradle
       - name: Setup Gradle

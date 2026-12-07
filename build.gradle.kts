@@ -32,7 +32,7 @@ version = providers.gradleProperty("pluginVersion").get().let { base ->
 
 // Set the JVM language level used to build the project.
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 // Add generated source root

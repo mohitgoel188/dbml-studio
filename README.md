@@ -136,10 +136,10 @@ renderer, not just this plugin.
 - **From a release:** download the plugin zip from
   [Releases](https://github.com/mohitgoel188/dbml-studio/releases), then
   <kbd>Settings</kbd> › <kbd>Plugins</kbd> › <kbd>⚙</kbd> › <kbd>Install Plugin from Disk…</kbd>.
-- **From source:** JDK 21, then `./gradlew buildPlugin` and install `build/distributions/dbml-studio-*.zip`
+- **From source:** JDK 25, then `./gradlew buildPlugin` and install `build/distributions/dbml-studio-*.zip`
   the same way.
 
-Works in IntelliJ-based IDEs 2025.3 and later (IntelliJ IDEA, PyCharm, WebStorm, GoLand, …).
+Works in IntelliJ-based IDEs 2026.3 and later (IntelliJ IDEA, PyCharm, WebStorm, GoLand, …).
 
 ### Local auto-update channel (for development)
 

@@ -4,7 +4,7 @@
 set -euo pipefail
 repo_root="$(git rev-parse --show-toplevel)"
 if [[ -z "${JAVA_HOME:-}" ]]; then
-  if java_home="$(/usr/libexec/java_home -v 21 2>/dev/null)"; then
+  if java_home="$(/usr/libexec/java_home -v 25 2>/dev/null)"; then
     export JAVA_HOME="${java_home}"
   else
     for jbr in /Applications/PyCharm*.app/Contents/jbr/Contents/Home; do

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+### Changed
+
+- Requires IntelliJ-based IDEs 2026.3 or later (build 263+), which run on Java 25. 2025.3 to 2026.2
+  users stay on 0.4.2.
+- Built with JDK 25.
+
 ## [0.4.2] - 2026-12-07
 
 ### Added
