@@ -40,7 +40,7 @@ import { HighlightContext } from "./highlight";
 import { HoverCard, useHoverCard } from "./HoverCard";
 import { fitOptions } from "./fit";
 import { postToHost } from "./host";
-import { DEFAULT_ASPECT_RATIO, layout } from "./layout";
+import { DEFAULT_ASPECT_RATIO, layout, type Size } from "./layout";
 import {
   type LayoutFile,
   type LevelView,
@@ -228,7 +228,8 @@ function useLayoutState(model: Model, collapsed: ReadonlySet<string>) {
 
 /**
  * Fills [positions] for every node of [nodes] at [level]: a full auto-layout when none is placed
- * yet, otherwise new nodes go beside the existing arrangement.
+ * yet, otherwise new nodes go beside the existing arrangement. Returns true when it ran a full
+ * layout, which was sized from estimates and is worth refining once the nodes are measured.
  */
 async function arrange(
   positions: Map<string, Point>,
@@ -236,14 +237,26 @@ async function arrange(
   edges: FlowEdge[],
   groups: GroupModel[],
   level: DetailLevel,
-): Promise<void> {
+): Promise<boolean> {
   const missing = positionsForMissing(nodes, positions, level);
   if (missing === null) {
     const laid = await layout(nodes, edges, groups, level, canvasAspectRatio());
     for (const n of laid) positions.set(n.id, n.position);
-  } else {
-    for (const [id, p] of missing) positions.set(id, p);
+    return true;
   }
+  for (const [id, p] of missing) positions.set(id, p);
+  return false;
+}
+
+/** Rendered sizes React Flow has measured, by node id (collapsed-group cards excluded). */
+function measuredSizes(nodes: FlowNode[]): Map<string, Size> {
+  const out = new Map<string, Size>();
+  for (const n of nodes) {
+    if (n.type !== "groupCard" && n.measured?.width && n.measured?.height) {
+      out.set(n.id, { width: n.measured.width, height: n.measured.height });
+    }
+  }
+  return out;
 }
 
 function Diagram() {
@@ -264,6 +277,9 @@ function Diagram() {
   const fitted = useRef(false);
   /** Set when the view should move once the current nodes are measured (a level switch or re-layout). */
   const pendingFit = useRef<{ viewport?: Viewport } | null>(null);
+  /** A layout was computed from estimated sizes; redo it once with the measured ones. */
+  const needsRefine = useRef(false);
+  const refining = useRef(false);
   const rf = useReactFlow();
   const nodesInitialized = useNodesInitialized();
 
@@ -282,7 +298,7 @@ function Diagram() {
       if (schema.parseErrorCount > 0) parts.push(`${schema.parseErrorCount} parse error(s)`);
       if (danglingCount > 0) parts.push(`${danglingCount} unresolved relation(s)`);
 
-      await arrange(positions.current, nodes, styledEdges, schema.groups, level.current);
+      if (await arrange(positions.current, nodes, styledEdges, schema.groups, level.current)) needsRefine.current = true;
       setModel({ schema, nodes, edges: styledEdges, banner: parts.length ? parts.join(", ") : null });
     } catch (e) {
       // Surface transform/layout failures instead of leaving a blank canvas.
@@ -371,7 +387,9 @@ function Diagram() {
       switchLevel(next);
       setBusy(true);
       try {
-        await arrange(positions.current, model.nodes, model.edges, model.schema?.groups ?? [], next);
+        if (await arrange(positions.current, model.nodes, model.edges, model.schema?.groups ?? [], next)) {
+          needsRefine.current = true;
+        }
       } catch (e) {
         setModel((m) => ({ ...m, banner: `Layout failed: ${String(e)}` }));
       } finally {
@@ -388,18 +406,45 @@ function Diagram() {
   // A level switch changes every node's size; fitting before React Flow has measured the new sizes
   // frames the old, larger boxes. Wait until every displayed node carries a measurement.
   useEffect(() => {
-    const fit = pendingFit.current;
-    if (!fit || display.nodes.length === 0) return;
+    if (display.nodes.length === 0 || refining.current) return;
     if (!display.nodes.every((n) => n.measured?.width && n.measured?.height)) return;
+    if (needsRefine.current) {
+      // Estimates can run short (wrapped index footers, long notes) and leave boxes overlapping:
+      // lay out again from the real sizes, then fit. The rebuilt display re-enters this effect.
+      needsRefine.current = false;
+      refining.current = true;
+      const { nodes, edges, schema } = model;
+      void layout(nodes, edges, schema?.groups ?? [], level.current, canvasAspectRatio(), measuredSizes(display.nodes))
+        .then((laid) => {
+          for (const n of laid) positions.current.set(n.id, n.position);
+          pendingFit.current = {};
+          setLayoutTick((t) => t + 1);
+          if (hasSidecar.current) save();
+        })
+        .catch((e) => setModel((m) => ({ ...m, banner: `Layout failed: ${String(e)}` })))
+        .finally(() => {
+          refining.current = false;
+        });
+      return;
+    }
+    const fit = pendingFit.current;
+    if (!fit) return;
     pendingFit.current = null;
     if (fit.viewport) void rf.setViewport(fit.viewport, { duration: 250 });
     else void rf.fitView(fitOptions(300));
-  }, [display.nodes, rf]);
+  }, [display.nodes, rf, model, level, positions, hasSidecar, save]);
 
   const autoLayout = useCallback(async () => {
     setBusy(true);
     try {
-      const laid = await layout(model.nodes, model.edges, model.schema?.groups ?? [], level.current, canvasAspectRatio());
+      const laid = await layout(
+        model.nodes,
+        model.edges,
+        model.schema?.groups ?? [],
+        level.current,
+        canvasAspectRatio(),
+        measuredSizes(display.nodes),
+      );
       positions.current = new Map(laid.map((n) => [n.id, n.position]));
       pendingFit.current = {};
       setLayoutTick((t) => t + 1);
@@ -409,7 +454,7 @@ function Diagram() {
     } finally {
       setBusy(false);
     }
-  }, [model, level, positions, save, rf]);
+  }, [model, level, positions, save, display.nodes]);
 
   const addNote = useCallback(
     (at?: Point) => {

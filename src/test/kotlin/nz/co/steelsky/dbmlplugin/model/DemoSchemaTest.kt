@@ -19,4 +19,14 @@ class DemoSchemaTest : BasePlatformTestCase() {
         assertTrue(model.relations.all { it.resolved })
         File("build/demo-schema.json").writeText(model.toJson())
     }
+
+    /**
+     * Dev aid: `DBML_EXPORT=/path/file.dbml ./gradlew test --tests '*DemoSchemaTest'` writes that
+     * file's schema JSON to `build/export-schema.json`, for the harness (`?schemaUrl=/@fs/...`).
+     */
+    fun testExportsExternalSchemaWhenAsked() {
+        val path = System.getenv("DBML_EXPORT") ?: return
+        val model = SchemaExtractor.extract(myFixture.configureByText("export.dbml", File(path).readText()))
+        File("build/export-schema.json").writeText(model.toJson())
+    }
 }

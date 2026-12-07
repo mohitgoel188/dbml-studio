@@ -17,6 +17,13 @@ const NOTE_WIDTH = 220;
 const NOTE_HEADER = 28;
 const NOTE_LINE = 18;
 const NOTE_MAX_LINES = 12;
+/** Index footer (nodes.css .dbml-node__indexes / .dbml-index): 4px padding each side, rows of 11px text. */
+const INDEX_FOOTER_PAD = 9;
+const INDEX_LINE = 19;
+/** Usable width of an index row and the width of one 11px monospace character, for wrapping. */
+const INDEX_TEXT_WIDTH = 200;
+const INDEX_CHAR = 6.8;
+const INDEX_BADGE = 22;
 
 /** Canvas shape the layout aims for when the caller does not know the real one. */
 export const DEFAULT_ASPECT_RATIO = 1.6;
@@ -27,7 +34,7 @@ const groupBoxId = (index: number): string => `__group__${index}`;
 
 type Direction = "RIGHT" | "DOWN";
 
-interface Size {
+export interface Size {
   width: number;
   height: number;
 }
@@ -49,8 +56,8 @@ export function estimateSize(node: FlowNode, level: DetailLevel = "all"): Size {
     case "table": {
       const t = node.data.table;
       const columns = visibleColumns(t, new Set(node.data.keyColumns ?? []), level).length;
-      const indexRows = level === "all" && t.indexes.length > 0 ? t.indexes.length + 1 : 0; // +1 divider
-      return { width: NODE_WIDTH, height: TABLE_HEADER + (columns + indexRows) * TABLE_ROW + PADDING };
+      const footer = level === "all" && t.indexes.length > 0 ? indexFooterHeight(t.indexes) : 0;
+      return { width: NODE_WIDTH, height: TABLE_HEADER + columns * TABLE_ROW + footer + PADDING };
     }
     case "enum": {
       const values = level === "all" ? node.data.enum.values.length : 0;
@@ -63,6 +70,16 @@ export function estimateSize(node: FlowNode, level: DetailLevel = "all"): Size {
     default:
       return { width: NODE_WIDTH, height: 64 };
   }
+}
+
+/** The index footer wraps long column lists, so count wrapped lines rather than indexes. */
+function indexFooterHeight(indexes: { columns: string[]; pk: boolean; unique: boolean }[]): number {
+  const lines = indexes.reduce((sum, ix) => {
+    const badges = (ix.pk ? INDEX_BADGE : 0) + (ix.unique ? INDEX_BADGE : 0);
+    const text = ix.columns.join(", ").length * INDEX_CHAR + badges;
+    return sum + Math.max(1, Math.ceil(text / INDEX_TEXT_WIDTH));
+  }, 0);
+  return INDEX_FOOTER_PAD + lines * INDEX_LINE;
 }
 
 /**
@@ -246,8 +263,11 @@ export async function layout(
   groups: GroupModel[] = [],
   level: DetailLevel = "all",
   aspectRatio: number = DEFAULT_ASPECT_RATIO,
+  measured?: ReadonlyMap<string, Size>,
 ): Promise<FlowNode[]> {
-  const sizes = new Map(nodes.map((n) => [n.id, estimateSize(n, level)]));
+  // Real rendered sizes when the caller has them (React Flow measured the nodes at this level);
+  // estimates only for nodes not drawn yet. Estimates that run short are what make boxes overlap.
+  const sizes = new Map(nodes.map((n) => [n.id, measured?.get(n.id) ?? estimateSize(n, level)]));
   const owner = assignGroups(nodes, groups);
   const sized = (id: string) => ({ id, ...sizes.get(id)! });
   const groupIndexes = [...new Set(owner.values())];

@@ -5,6 +5,8 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 export default defineConfig({
   plugins: [react(), viteSingleFile()],
+  // Dev server only: let the harness load schemas exported to ../build (?schemaUrl=/@fs/...).
+  server: { fs: { allow: [".."] } },
   build: {
     // vite-plugin-singlefile inlines all JS/CSS into a single index.html
     cssCodeSplit: false,

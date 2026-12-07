@@ -6,7 +6,8 @@ import sample from "./fixtures/sample-schema.json";
 import { DARK_THEME, LIGHT_THEME } from "./theme";
 
 // Dev-only harness: a light/dark toggle and an auto-render of a fixture.
-// Query options: `fixture=demo` (the README schema, docs/demo/shop.dbml), `theme=dark`, and
+// Query options: `fixture=demo` (the README schema, docs/demo/shop.dbml), `schemaUrl=<json url>`,
+// `theme=dark`, and
 // `clean` to drop the toggle button (for screenshots).
 // `import.meta.env.DEV` is a literal `false` in production, so Vite dead-code
 // eliminates this branch (and tree-shakes Dev/sample/theme) from the plugin bundle.
@@ -43,12 +44,15 @@ if (import.meta.env.DEV) {
   window.__onNavigate = (p) => console.log("navigate", p);
   const fixture = params.get("fixture") === "demo" ? demo : sample;
   // Same handshake the IDE uses: wait until App has installed its window hooks.
-  const start = () => {
+  const start = async () => {
     if (params.get("theme") === "dark") window.applyTheme(DARK_THEME);
-    window.render(JSON.stringify(fixture), "dev-1");
+    // `schemaUrl` loads any extracted schema JSON (see DemoSchemaTest), e.g. /@fs/<abs path>.
+    const url = params.get("schemaUrl");
+    const json = url ? await (await fetch(url)).text() : JSON.stringify(fixture);
+    window.render(json, "dev-1");
   };
-  if (window.__dbmlReady) start();
-  else window.addEventListener("dbml-webview-ready", start, { once: true });
+  if (window.__dbmlReady) void start();
+  else window.addEventListener("dbml-webview-ready", () => void start(), { once: true });
 } else {
   // Production: Kotlin drives window.render / applyTheme after the ready handshake.
   root.render(

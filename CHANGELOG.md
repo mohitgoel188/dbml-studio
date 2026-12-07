@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-07
+
+### Fixed
+
+- Auto-layout no longer overlaps tables whose index list wraps onto several lines: it lays out
+  from the sizes the canvas measured, and a first layout made from estimates is redone once
+  the tables are drawn
+
 ## [0.4.1] - 2026-12-04
 
 ### Changed

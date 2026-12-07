@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sample from "./fixtures/sample-schema.json";
-import { layout, readabilityScore } from "./layout";
+import { estimateSize, layout, readabilityScore } from "./layout";
 import type {
   ColumnModel,
   EnumModel,
@@ -226,5 +226,38 @@ describe("readability", () => {
     const core = pad(boundingBox(["users", "orders", "order_items"], positioned));
     const catalogue = pad(boundingBox(["products", "wishlists"], positioned));
     expect(intersects(core, catalogue)).toBe(false);
+  });
+});
+
+describe("node sizes", () => {
+  const boxes = (positioned: Awaited<ReturnType<typeof layout>>, size: (id: string) => { width: number; height: number }) =>
+    positioned.map((n) => {
+      const { width, height } = size(n.id);
+      return { id: n.id, minX: n.position.x, minY: n.position.y, maxX: n.position.x + width, maxY: n.position.y + height };
+    });
+
+  it("lays out from measured sizes when given them, so taller-than-estimated tables do not overlap", async () => {
+    const tables = ["a", "b", "c", "d"].map((k) => table(k, [col("id"), col("ref_id")]));
+    const schema: SchemaModel = {
+      tables,
+      enums: [],
+      relations: [relation("b", "ref_id", "a", "id"), relation("c", "ref_id", "a", "id"), relation("d", "ref_id", "a", "id")],
+      groups: [{ name: "g", tableKeys: ["a", "b", "c", "d"], sourceOffset: 0 }],
+      parseErrorCount: 0,
+    };
+    const { nodes, edges } = toFlow(schema);
+    // Real nodes four times taller than the estimate, as with long wrapped index footers.
+    const measured = new Map(nodes.map((n) => [n.id, { width: 240, height: 400 }]));
+    const positioned = await layout(nodes, edges, schema.groups, "all", 1.6, measured);
+    const placed = boxes(positioned, (id) => measured.get(id)!);
+    for (const a of placed) for (const b of placed) if (a.id < b.id) expect(intersects(a, b), `${a.id} vs ${b.id}`).toBe(false);
+  });
+
+  it("counts wrapped lines in the index footer", () => {
+    const longIndex = { columns: ["po_id", "valid_from_publish_id"], pk: true, unique: false, sourceOffset: 0 };
+    const short = { ...table("t", [col("id")]), indexes: [{ columns: ["id"], pk: false, unique: false, sourceOffset: 0 }] };
+    const long = { ...table("t", [col("id")]), indexes: [longIndex] };
+    const node = (t: TableModel) => toFlow({ tables: [t], enums: [], relations: [], groups: [], parseErrorCount: 0 }).nodes[0];
+    expect(estimateSize(node(long)).height).toBeGreaterThan(estimateSize(node(short)).height);
   });
 });
