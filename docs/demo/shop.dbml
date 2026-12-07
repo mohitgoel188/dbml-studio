@@ -42,24 +42,27 @@ Table books [headercolor: #8e44ad] {
   Note: 'The catalogue. Price is the list price; discounts live on order lines.'
 }
 
-Table publishers {
+Table publishers [headercolor: #8e44ad] {
   id bigint [pk, increment]
   name varchar(200) [not null, unique]
+  Note: 'Imprints books are published under.'
 }
 
-Table categories {
+Table categories [headercolor: #8e44ad] {
   id int [pk]
   parent_id int [ref: > categories.id, note: 'Null for a top-level category']
   name varchar(80) [not null]
+  Note: 'Category tree; parent_id is null at the top level.'
 }
 
-Table book_categories {
+Table book_categories [headercolor: #8e44ad] {
   book_id bigint [ref: > books.id]
   category_id int [ref: > categories.id]
 
   indexes {
     (book_id, category_id) [pk]
   }
+  Note: 'Many-to-many link between books and categories.'
 }
 
 Table customers [headercolor: #16a085] {
@@ -67,6 +70,7 @@ Table customers [headercolor: #16a085] {
   email varchar(255) [unique, not null]
   full_name varchar(200) [not null]
   created_at timestamptz [not null, default: `now()`]
+  Note: 'One row per account, keyed by email.'
 }
 
 Table addresses [headercolor: #16a085] {
@@ -76,6 +80,7 @@ Table addresses [headercolor: #16a085] {
   city varchar(100) [not null]
   postcode varchar(12)
   is_default boolean [not null, default: false]
+  Note: 'Delivery addresses; one per customer is the default.'
 }
 
 Table orders [headercolor: #d35400] {
@@ -104,6 +109,7 @@ Table order_lines [headercolor: #d35400] {
   indexes {
     (order_id, book_id) [pk]
   }
+  Note: 'One row per book in an order, priced at sale time.'
 }
 
 Table payments [headercolor: #d35400] {
@@ -112,14 +118,16 @@ Table payments [headercolor: #d35400] {
   method payment_method [not null]
   amount_cents int [not null]
   captured_at timestamptz
+  Note: 'At most one captured payment per order.'
 }
 
-Table reviews {
+Table reviews [headercolor: #16a085] {
   id bigint [pk, increment]
   book_id bigint [not null, ref: > books.id]
   customer_id bigint [not null, ref: > customers.id]
   rating smallint [not null, note: '1 to 5']
   body text
+  Note: 'Star rating and optional text from a customer.'
 }
 
 TableGroup catalogue [color: #8e44ad] {
@@ -150,5 +158,21 @@ Note release_plan {
   Next: gift cards
   - new table gift_cards
   - payments.method gains 'gift_card'
+  '''
+}
+
+// anchor: group sales
+Note payments_flow {
+  '''
+  Payment is captured when the order is placed.
+  A refund is a new negative payment row.
+  '''
+}
+
+// anchor: table books
+Note pricing {
+  '''
+  price_cents is the list price.
+  Discounts live on order_lines.
   '''
 }

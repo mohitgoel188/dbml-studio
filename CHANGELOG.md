@@ -12,6 +12,8 @@
   `// anchor: group sales`); Auto-layout places it beside that element, clear of other tables and
   group outlines. Set it from the note's right-click menu (nearest table / group, or detach). The
   comment is ordinary DBML, so other tools ignore it
+- `skills/dbml-readability`: an AI-assistant skill and stdlib checker for writing readable, standard DBML
+- Demo schema with anchored notes; refreshed README and Marketplace screenshots, GIFs and video
 
 ### Fixed
 

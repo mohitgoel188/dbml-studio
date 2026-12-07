@@ -19,8 +19,12 @@ Write [DBML](https://dbml.dbdiagram.io/) as text and see it as an interactive ER
 - Split editor with a live diagram that updates as you type
 - Drag tables, auto-layout, and saved layouts for each detail level (names, keys, all fields)
 - TableGroups, sticky notes, and header and group colours, written back to your DBML
+- Sticky notes can be anchored to a table or group and auto-layout keeps them beside it
 - Hover cards for columns and tables; click any item to jump to its source
 - PNG and SVG export
+
+Everything it writes is standard DBML, so the same file still works in dbdiagram.io and the DBML CLI.
+An AI-assistant skill for writing readable DBML ships in the repository.
 
 [Feature tour with screenshots](https://github.com/mohitgoel188/dbml-studio#features)
 <!-- Plugin description end -->
@@ -49,6 +53,27 @@ Groups are drawn as coloured regions with their note on hover. Click a group's l
 into a single card; its relations re-attach to the card.
 
 ![Collapsing and expanding groups](docs/media/groups.gif)
+
+### Sticky notes that stay with what they explain
+
+A note can be anchored to a table or group with an ordinary comment above it. Other tools see
+just a comment, so the file stays standard DBML:
+
+```dbml
+// anchor: table books
+Note pricing {
+  '''
+  price_cents is the list price.
+  Discounts live on order_lines.
+  '''
+}
+```
+
+Auto-layout places an anchored note beside its table or group (right, above, left or below,
+whichever is clear) and keeps unanchored notes in a column at the top right. Right-click a note
+to attach it to the nearest table or group, or to detach it. Notes show their whole text.
+
+![Anchored sticky notes](docs/media/notes.gif)
 
 ### Drag, saved layout and auto-layout
 
@@ -84,10 +109,30 @@ From upstream: syntax and error highlighting, colour preview and picker, brace m
 
 The schema in the canvas images is [`docs/demo/shop.dbml`](docs/demo/shop.dbml), an invented bookshop.
 
+## Readable DBML with an AI assistant
+
+[`skills/dbml-readability`](skills/dbml-readability) is an agent skill that writes and tidies DBML
+for people and diagrams: TableGroups by role, a small palette where group and header colours
+mean the same thing, notes that answer "what is this for", a legend, declared relations, note
+anchors and a sensible file order. It only uses standard DBML, so the result reads well in any
+renderer, not just this plugin.
+
+- **Claude Code:** copy the folder into your skills directory, then ask for "make this DBML readable":
+
+  ```bash
+  git clone --depth 1 https://github.com/mohitgoel188/dbml-studio
+  cp -R dbml-studio/skills/dbml-readability ~/.claude/skills/
+  ```
+
+- **Other assistants:** `SKILL.md` is plain Markdown; give it to the assistant as instructions.
+- **Checker on its own:** `python3 skills/dbml-readability/scripts/dbml_lint.py schema.dbml` lists tables
+  outside any group, missing colours and notes, mismatched header colours, unknown anchors and
+  more (Python 3.9+, no dependencies). The [demo schema](docs/demo/shop.dbml) passes it cleanly.
+
 ## Installation
 
-DBML Studio is not on the JetBrains Marketplace yet.
-
+- **JetBrains Marketplace:** <kbd>Settings</kbd> › <kbd>Plugins</kbd> › <kbd>Marketplace</kbd>, search for
+  **DBML Studio** (once it has passed JetBrains' review).
 - **From a release:** download the plugin zip from
   [Releases](https://github.com/mohitgoel188/dbml-studio/releases), then
   <kbd>Settings</kbd> › <kbd>Plugins</kbd> › <kbd>⚙</kbd> › <kbd>Install Plugin from Disk…</kbd>.

@@ -23,3 +23,6 @@ webview/*.tsbuildinfo
 # Generated webview bundle (built by :buildWebview)
 src/main/resources/webview/
 /dist/
+
+# Written by the DBML CLI (dbml2sql) into its working directory
+dbml-error.log

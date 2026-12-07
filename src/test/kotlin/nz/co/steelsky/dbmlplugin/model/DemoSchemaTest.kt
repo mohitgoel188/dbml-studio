@@ -15,7 +15,8 @@ class DemoSchemaTest : BasePlatformTestCase() {
         assertEquals(0, model.parseErrorCount)
         assertEquals(11, model.tables.size)
         assertEquals(3, model.groups.size)
-        assertEquals(listOf("release_plan"), model.notes.map { it.name })
+        assertEquals(listOf("release_plan", "payments_flow", "pricing"), model.notes.map { it.name })
+        assertEquals(listOf(null, NoteAnchor("group", "sales"), NoteAnchor("table", "books")), model.notes.map { it.anchor })
         assertTrue(model.relations.all { it.resolved })
         File("build/demo-schema.json").writeText(model.toJson())
     }
