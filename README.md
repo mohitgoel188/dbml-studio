@@ -139,7 +139,16 @@ renderer, not just this plugin.
 - **From source:** JDK 25, then `./gradlew buildPlugin` and install `build/distributions/dbml-studio-*.zip`
   the same way.
 
-Works in IntelliJ-based IDEs 2026.3 and later (IntelliJ IDEA, PyCharm, WebStorm, GoLand, …).
+Works in IntelliJ-based IDEs (IntelliJ IDEA, PyCharm, WebStorm, GoLand, …). Pick the release that
+matches your IDE (<kbd>Help</kbd> › <kbd>About</kbd> shows the version):
+
+| Your IDE version | Build | Download |
+|---|---|---|
+| 2026.3 or later | 263+ | [1.0.0](https://github.com/mohitgoel188/dbml-studio/releases/tag/v1.0.0) (latest) |
+| 2025.3.1 to 2026.2 | 253 to 262 | [0.4.2](https://github.com/mohitgoel188/dbml-studio/releases/tag/v0.4.2) |
+
+0.4.2 has every feature up to 1.0.0; 1.0.0 only moves to the 2026.3 platform (Java 25). New
+features land in 1.x only. The Marketplace and the IDE's plugin manager pick the right one for you.
 
 ### Local auto-update channel (for development)
 
