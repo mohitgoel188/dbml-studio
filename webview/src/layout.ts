@@ -13,10 +13,11 @@ const TABLE_ROW = 24;
 const ENUM_HEADER = 28;
 const ENUM_ROW = 22;
 const PADDING = 12;
-const NOTE_WIDTH = 220;
+const NOTE_WIDTH = 280;
 const NOTE_HEADER = 28;
 const NOTE_LINE = 18;
-const NOTE_MAX_LINES = 12;
+/** Characters per wrapped line in a sticky note body (280px less padding, 12px monospace). */
+const NOTE_CHARS_PER_LINE = 35;
 /** Index footer (nodes.css .dbml-node__indexes / .dbml-index): 4px padding each side, rows of 11px text. */
 const INDEX_FOOTER_PAD = 9;
 const INDEX_LINE = 19;
@@ -64,8 +65,10 @@ export function estimateSize(node: FlowNode, level: DetailLevel = "all"): Size {
       return { width: NODE_WIDTH, height: ENUM_HEADER + values * ENUM_ROW + PADDING };
     }
     case "note": {
-      const lines = node.data.note.text.split("\n").length;
-      return { width: NOTE_WIDTH, height: NOTE_HEADER + Math.min(lines, NOTE_MAX_LINES) * NOTE_LINE + PADDING };
+      const lines = node.data.note.text
+        .split("\n")
+        .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / NOTE_CHARS_PER_LINE)), 0);
+      return { width: NOTE_WIDTH, height: NOTE_HEADER + lines * NOTE_LINE + PADDING };
     }
     default:
       return { width: NODE_WIDTH, height: 64 };

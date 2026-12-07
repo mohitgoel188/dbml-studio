@@ -253,6 +253,16 @@ describe("node sizes", () => {
     for (const a of placed) for (const b of placed) if (a.id < b.id) expect(intersects(a, b), `${a.id} vs ${b.id}`).toBe(false);
   });
 
+  it("sizes a sticky note for all of its wrapped text, with no cap", () => {
+    const note = (text: string) =>
+      toFlow({ tables: [], enums: [], relations: [], groups: [], parseErrorCount: 0, notes: [{ name: "n", text, sourceOffset: 0 }] }).nodes[0];
+    const short = estimateSize(note("one line")).height;
+    const wrapped = estimateSize(note("x".repeat(35 * 3))).height;
+    const long = estimateSize(note(Array.from({ length: 30 }, (_, i) => `line ${i}`).join("\n"))).height;
+    expect(wrapped).toBeGreaterThan(short);
+    expect(long).toBeGreaterThan(30 * 18);
+  });
+
   it("counts wrapped lines in the index footer", () => {
     const longIndex = { columns: ["po_id", "valid_from_publish_id"], pk: true, unique: false, sourceOffset: 0 };
     const short = { ...table("t", [col("id")]), indexes: [{ columns: ["id"], pk: false, unique: false, sourceOffset: 0 }] };
