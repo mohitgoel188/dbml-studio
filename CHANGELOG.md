@@ -11,6 +11,7 @@
 - Auto-layout no longer overlaps tables whose index list wraps onto several lines: it lays out
   from the sizes the canvas measured, and a first layout made from estimates is redone once
   the tables are drawn
+- Auto-layout pins sticky notes in a column at the diagram's top right instead of scattering them
 - Sticky notes show their whole text (no more cut-off at about 12 lines) and are a little wider
 
 ## [0.4.1] - 2026-12-04

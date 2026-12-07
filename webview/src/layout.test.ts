@@ -271,3 +271,36 @@ describe("node sizes", () => {
     expect(estimateSize(node(long)).height).toBeGreaterThan(estimateSize(node(short)).height);
   });
 });
+
+describe("sticky notes", () => {
+  it("pins notes in a column at the top right of the laid-out diagram", async () => {
+    const schema: SchemaModel = {
+      tables: ["a", "b", "c"].map((k) => table(k, [col("id"), col("ref_id")])),
+      enums: [],
+      relations: [relation("b", "ref_id", "a", "id"), relation("c", "ref_id", "a", "id")],
+      groups: [{ name: "g", tableKeys: ["a", "b"], sourceOffset: 0 }],
+      parseErrorCount: 0,
+      notes: [
+        { name: "legend", text: "one\ntwo\nthree", sourceOffset: 0 },
+        { name: "todo", text: "later", sourceOffset: 0 },
+      ],
+    };
+    const { nodes, edges } = toFlow(schema);
+    const laid = await layout(nodes, edges, schema.groups);
+    const byId = new Map(laid.map((n) => [n.id, n]));
+    const tables = laid.filter((n) => n.type === "table");
+    const right = Math.max(...tables.map((n) => n.position.x + (n.width ?? 0)));
+    const top = Math.min(...tables.map((n) => n.position.y));
+    const legend = byId.get("note:legend")!;
+    const todo = byId.get("note:todo")!;
+    expect(legend.position.x).toBeGreaterThan(right);
+    expect(legend.position.y).toBeLessThanOrEqual(top);
+    expect(todo.position.x).toBe(legend.position.x);
+    expect(todo.position.y).toBeGreaterThanOrEqual(legend.position.y + (legend.height ?? 0));
+  });
+
+  it("puts notes at the origin when there is nothing else", async () => {
+    const { nodes, edges } = toFlow({ tables: [], enums: [], relations: [], groups: [], parseErrorCount: 0, notes: [{ name: "n", text: "x", sourceOffset: 0 }] });
+    expect((await layout(nodes, edges))[0].position).toEqual({ x: 0, y: 0 });
+  });
+});

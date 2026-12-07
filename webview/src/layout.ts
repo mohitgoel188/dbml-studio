@@ -268,6 +268,59 @@ export async function layout(
   aspectRatio: number = DEFAULT_ASPECT_RATIO,
   measured?: ReadonlyMap<string, Size>,
 ): Promise<FlowNode[]> {
+  // Sticky notes are commentary, not schema: kept out of the search (they have no relations and
+  // would be scattered as loose singletons) and pinned in a column at the diagram's top right.
+  const notes = nodes.filter((n) => n.type === "note");
+  const schemaNodes = nodes.filter((n) => n.type !== "note");
+  const laid = schemaNodes.length > 0 ? await layoutSchema(schemaNodes, edges, groups, level, aspectRatio, measured) : [];
+  const placedNotes = pinNotesTopRight(laid, notes, groups, level, measured);
+  const byId = new Map([...laid, ...placedNotes].map((n) => [n.id, n]));
+  return nodes.map((n) => byId.get(n.id)!);
+}
+
+const NOTE_GAP_X = 48;
+const NOTE_GAP_Y = 24;
+
+/** Notes stacked top to bottom just right of everything laid out, aligned with its top edge. */
+function pinNotesTopRight(
+  laid: FlowNode[],
+  notes: FlowNode[],
+  groups: GroupModel[],
+  level: DetailLevel,
+  measured?: ReadonlyMap<string, Size>,
+): FlowNode[] {
+  if (notes.length === 0) return [];
+  const grouped = new Set(assignGroups(laid, groups).keys());
+  let right = 0;
+  let top = 0;
+  laid.forEach((n, i) => {
+    // Group outlines extend beyond their tables; keep the notes clear of them too.
+    const padX = grouped.has(n.id) ? HULL_PAD : 0;
+    const padTop = grouped.has(n.id) ? HULL_PAD_TOP : 0;
+    const r = n.position.x + (n.width ?? NODE_WIDTH) + padX;
+    const t = n.position.y - padTop;
+    right = i === 0 ? r : Math.max(right, r);
+    top = i === 0 ? t : Math.min(top, t);
+  });
+  const x = laid.length > 0 ? right + NOTE_GAP_X : 0;
+  let y = top;
+  return notes.map((n) => {
+    const size = measured?.get(n.id) ?? estimateSize(n, level);
+    const placed = { ...n, position: { x, y }, width: size.width, height: size.height, style: { width: size.width } };
+    y += size.height + NOTE_GAP_Y;
+    return placed as FlowNode;
+  });
+}
+
+/** The readability search over tables and enums; see [layout]. */
+async function layoutSchema(
+  nodes: FlowNode[],
+  edges: FlowEdge[],
+  groups: GroupModel[] = [],
+  level: DetailLevel = "all",
+  aspectRatio: number = DEFAULT_ASPECT_RATIO,
+  measured?: ReadonlyMap<string, Size>,
+): Promise<FlowNode[]> {
   // Real rendered sizes when the caller has them (React Flow measured the nodes at this level);
   // estimates only for nodes not drawn yet. Estimates that run short are what make boxes overlap.
   const sizes = new Map(nodes.map((n) => [n.id, measured?.get(n.id) ?? estimateSize(n, level)]));
