@@ -66,6 +66,16 @@ export interface StickyNoteModel {
   name: string;
   text: string;
   sourceOffset: number;
+  /**
+   * From a `// anchor: …` comment above the note (plain DBML comment, so other tools ignore it).
+   * Absent means the diagram: auto-layout pins the note at the top right.
+   */
+  anchor?: NoteAnchor;
+}
+
+export interface NoteAnchor {
+  kind: "diagram" | "table" | "group";
+  name?: string;
 }
 
 export interface SchemaModel {

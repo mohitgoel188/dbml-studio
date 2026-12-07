@@ -110,4 +110,29 @@ class SourceEditsTest {
         assertNull(SourceEdits.removeStickyNote(src, 99))
         assertNull(SourceEdits.removeStickyNote("Note n { 'unclosed'", 0))
     }
+
+    @Test
+    fun addsReplacesAndClearsANoteAnchorComment() {
+        val src = "Table t {\n}\n\nNote n {\n  'x'\n}\n"
+        val added = apply(src, SourceEdits.setNoteAnchor(src, src.indexOf("Note"), "table  t"))
+        assertEquals("Table t {\n}\n\n// anchor: table t\nNote n {\n  'x'\n}\n", added)
+        val replaced = apply(added, SourceEdits.setNoteAnchor(added, added.indexOf("Note"), "group core"))
+        assertEquals("Table t {\n}\n\n// anchor: group core\nNote n {\n  'x'\n}\n", replaced)
+        assertEquals(src, apply(replaced, SourceEdits.setNoteAnchor(replaced, replaced.indexOf("Note"), null)))
+    }
+
+    @Test
+    fun rejectsABadAnchorOrANonNote() {
+        val src = "Note n { 'x' }"
+        assertNull(SourceEdits.setNoteAnchor(src, 0, "column x"))
+        assertNull(SourceEdits.setNoteAnchor("Table t {\n}", 0, "diagram"))
+        assertNull(SourceEdits.setNoteAnchor(src, 0, null))
+    }
+
+    @Test
+    fun removingANoteRemovesItsAnchorComment() {
+        val src = "Table t {\n}\n\n// anchor: table t\nNote n {\n  'x'\n}\nNote m { 'y' }"
+        val out = apply(src, SourceEdits.removeStickyNote(src, src.indexOf("Note n")))
+        assertEquals("Table t {\n}\nNote m { 'y' }", out)
+    }
 }

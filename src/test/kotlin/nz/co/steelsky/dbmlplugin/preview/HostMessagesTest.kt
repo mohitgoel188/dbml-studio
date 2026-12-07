@@ -36,6 +36,12 @@ class HostMessagesTest {
         assertEquals(HostMessage.DeleteStickyNote(12), HostMessage.parse("""{"type":"deleteStickyNote","offset":12}"""))
 
     @Test
+    fun parsesSetNoteAnchorWithAndWithoutAValue() {
+        assertEquals(HostMessage.SetNoteAnchor(3, "table t"), HostMessage.parse("""{"type":"setNoteAnchor","offset":3,"anchor":"table t"}"""))
+        assertEquals(HostMessage.SetNoteAnchor(3, null), HostMessage.parse("""{"type":"setNoteAnchor","offset":3}"""))
+    }
+
+    @Test
     fun rejectsWrongFieldType() = assertNull(HostMessage.parse("""{"type":"navigate","offset":"x"}"""))
 
     @Test

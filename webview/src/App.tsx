@@ -25,7 +25,7 @@ import "./App.css";
 import "./theme.css";
 import { CanvasControls } from "./CanvasControls";
 import { ColourPalette, type ColourTarget } from "./ColourPalette";
-import { ContextMenu, type MenuTarget } from "./ContextMenu";
+import { ContextMenu, type MenuItem, type MenuTarget } from "./ContextMenu";
 import { DETAIL_LEVELS, type DetailLevel } from "./detail";
 import { DetailContext } from "./detailContext";
 import { buildDisplay, positionsForMissing } from "./display";
@@ -35,7 +35,7 @@ import { customTokens } from "./edges/markerVariants";
 import StubEdge from "./edges/StubEdge";
 import { type ExportFormat, renderDiagram } from "./exportImage";
 import { GroupHulls } from "./groups/GroupHulls";
-import { computeHulls } from "./groups/hulls";
+import { computeHulls, HULL_PAD, HULL_PAD_TOP } from "./groups/hulls";
 import { HighlightContext } from "./highlight";
 import { HoverCard, useHoverCard } from "./HoverCard";
 import { fitOptions } from "./fit";
@@ -50,8 +50,9 @@ import {
   type Viewport,
   viewFor,
 } from "./layoutFile";
+import { nearestTargets, placeNotes } from "./noteAnchors";
 import { nodeTypes } from "./nodes";
-import type { GroupModel, SchemaModel } from "./schema";
+import type { GroupModel, NoteAnchor, SchemaModel } from "./schema";
 import { EMPTY_HIGHLIGHT, type Highlight, highlightFor } from "./selection";
 import { applyTheme } from "./theme";
 import { Toolbar } from "./Toolbar";
@@ -271,6 +272,7 @@ function Diagram() {
   const [busy, setBusy] = useState(false);
   const [palette, setPalette] = useState<ColourTarget | null>(null);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const noteMenuRef = useRef<(name: string, offset: number) => MenuItem[]>(() => []);
   const { positions, viewport, level, hasSidecar, save, switchLevel, load } = useLayoutState(model, collapsed);
   const measuredDetail = useRef(detail);
   const pendingViewport = useRef<Viewport | undefined>(undefined);
@@ -543,6 +545,37 @@ function Diagram() {
     [toggleGroup, model.schema, deleteNotes],
   );
 
+  /**
+   * Writes the note's `// anchor:` comment and moves it beside the new anchor now, rather than
+   * waiting for the next auto-layout. [anchor] undefined detaches it (back to the top right).
+   */
+  const attachNote = useCallback(
+    (name: string, anchor: NoteAnchor | undefined) => {
+      const note = model.schema?.notes?.find((n) => n.name === name);
+      if (!note) return;
+      const value = anchor?.name ? `${anchor.kind} ${/\s/.test(anchor.name) ? `"${anchor.name}"` : anchor.name}` : undefined;
+      postToHost({ type: "setNoteAnchor", offset: note.sourceOffset, ...(value ? { anchor: value } : {}) });
+      const id = noteNodeId(name);
+      const boxes = new Map(
+        display.nodes
+          .filter((n) => n.type !== "note" && n.type !== "groupCard")
+          .map((n) => [n.id, { x: n.position.x, y: n.position.y, width: n.measured?.width ?? 240, height: n.measured?.height ?? 0 }]),
+      );
+      const self = display.nodes.find((n) => n.id === id);
+      const size = { width: self?.measured?.width ?? 280, height: self?.measured?.height ?? 100 };
+      const at = placeNotes([{ id, note: { ...note, anchor }, ...size }], boxes, model.schema?.groups ?? [], {
+        pad: HULL_PAD,
+        padTop: HULL_PAD_TOP,
+      }).get(id);
+      if (at) {
+        positions.current.set(id, at);
+        setLayoutTick((t) => t + 1);
+        save();
+      }
+    },
+    [model.schema, display.nodes, positions, save],
+  );
+
   const onContextMenu = useCallback(
     (e: ReactMouseEvent) => {
       const target = e.target as HTMLElement;
@@ -552,14 +585,8 @@ function Diagram() {
       const note = target.closest("[data-note-offset]");
       if (note) {
         const offset = Number(note.getAttribute("data-note-offset"));
-        setMenu({
-          x: e.clientX,
-          y: e.clientY,
-          items: [
-            { label: "Edit in source", onSelect: () => window.__onNavigate?.({ kind: "note", offset }) },
-            { label: "Delete note", onSelect: () => deleteNotes([offset]), danger: true },
-          ],
-        });
+        const name = note.getAttribute("data-note-name") ?? "";
+        setMenu({ x: e.clientX, y: e.clientY, items: noteMenuRef.current(name, offset) });
         return;
       }
       const el = target.closest("[data-colour-kind]");
@@ -571,6 +598,35 @@ function Diagram() {
     },
     [deleteNotes],
   );
+
+  /** Attach (nearest table / group), detach, edit and delete, for the note's right-click menu. */
+  function noteMenuItems(name: string, offset: number): MenuItem[] {
+    const current = model.schema?.notes?.find((n) => n.name === name)?.anchor;
+    const self = display.nodes.find((n) => n.id === noteNodeId(name));
+    const items: MenuItem[] = [];
+    if (self) {
+      const box = (n: FlowNode) => ({ x: n.position.x, y: n.position.y, width: n.measured?.width ?? 240, height: n.measured?.height ?? 0 });
+      const near = nearestTargets(
+        box(self),
+        display.nodes.filter((n) => n.type === "table").map((n) => ({ key: n.id, box: box(n) })),
+        hulls.map((h) => ({ name: h.name, box: h })),
+      );
+      const same = (kind: string, value?: string) => current?.kind === kind && current.name?.toLowerCase() === value?.toLowerCase();
+      if (near.table && !same("table", near.table)) {
+        items.push({ label: `Attach to table ${near.table.split(".").pop()}`, onSelect: () => attachNote(name, { kind: "table", name: near.table }) });
+      }
+      if (near.group && !same("group", near.group)) {
+        items.push({ label: `Attach to group ${near.group}`, onSelect: () => attachNote(name, { kind: "group", name: near.group }) });
+      }
+    }
+    if (current?.name) items.push({ label: "Detach (top-right corner)", onSelect: () => attachNote(name, undefined) });
+    items.push({ label: "Edit in source", onSelect: () => window.__onNavigate?.({ kind: "note", offset }) });
+    items.push({ label: "Delete note", onSelect: () => deleteNotes([offset]), danger: true });
+    return items;
+  }
+
+  // The memoised right-click handler reads the latest builder (current positions and hulls).
+  noteMenuRef.current = noteMenuItems;
 
   // Delete/Backspace removes selected sticky notes from the file. Tables and enums are never
   // deleted from the canvas: the file is the source of truth and dropping a table is a text edit.

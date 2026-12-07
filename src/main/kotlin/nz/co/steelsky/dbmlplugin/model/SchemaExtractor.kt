@@ -77,6 +77,7 @@ object SchemaExtractor {
             name = unquote(name),
             text = DbmlStrings.literalText(body),
             sourceOffset = n.textRange.startOffset,
+            anchor = NoteAnchors.find(n.containingFile.text, n.textRange.startOffset)?.anchor,
         )
     }
 

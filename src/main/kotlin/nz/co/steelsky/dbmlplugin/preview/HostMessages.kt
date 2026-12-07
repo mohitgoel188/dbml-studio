@@ -17,6 +17,8 @@ sealed interface HostMessage {
     data class SetGroupColour(val offset: Int, val colour: String) : HostMessage
     data class AddStickyNote(val name: String, val text: String) : HostMessage
     data class DeleteStickyNote(val offset: Int) : HostMessage
+    /** [anchor] null clears it (the note goes back to the diagram's top right). */
+    data class SetNoteAnchor(val offset: Int, val anchor: String?) : HostMessage
 
     companion object {
         fun parse(payload: String): HostMessage? {
@@ -34,6 +36,7 @@ sealed interface HostMessage {
                     AddStickyNote(name, o.str("text") ?: "")
                 }
                 "deleteStickyNote" -> o.int("offset")?.let(::DeleteStickyNote)
+                "setNoteAnchor" -> o.int("offset")?.let { SetNoteAnchor(it, o.str("anchor")) }
                 else -> null
             }
         }

@@ -14,6 +14,11 @@ export default function NoteNode({ data }: Props) {
     <div className="dbml-sticky" data-note-offset={note.sourceOffset} data-note-name={note.name}>
       <div className="dbml-sticky__title" data-kind="note" data-offset={note.sourceOffset}>
         <span>{note.name}</span>
+        {note.anchor?.name ? (
+          <span className="dbml-sticky__anchor" data-tip={`Placed beside ${note.anchor.kind} ${note.anchor.name} by auto-layout`}>
+            ↳ {note.anchor.name.split(".").pop()}
+          </span>
+        ) : null}
         <button
           type="button"
           className="dbml-sticky__delete nodrag"

@@ -78,7 +78,12 @@ data class StickyNoteModel(
     val name: String,
     val text: String,
     val sourceOffset: Int,
+    /** Placement hint from a `// anchor: …` comment above the note; null means the diagram. */
+    val anchor: NoteAnchor? = null,
 )
+
+/** [kind] is `diagram`, `table` or `group`; [name] is the table or group name for the latter two. */
+data class NoteAnchor(val kind: String, val name: String? = null)
 
 data class SchemaModel(
     val tables: List<TableModel>,

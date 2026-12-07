@@ -179,4 +179,30 @@ describe("DBML Studio canvas", () => {
     });
     expect(screen.getByRole("tooltip", { name: /^Table users/ })).toHaveTextContent("core");
   });
+
+  it("attaches a note to the nearest table from its right-click menu", async () => {
+    await mount();
+    const note = (await screen.findByText("todo")).closest("[data-note-offset]") as HTMLElement;
+    fireEvent.contextMenu(note, { clientX: 5, clientY: 5 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Attach to table / }));
+    const [msg] = sent("setNoteAnchor");
+    expect(msg).toMatchObject({ type: "setNoteAnchor", offset: 400 });
+    expect(msg.anchor).toMatch(/^table \S+$/);
+  });
+
+  it("shows a note's anchor and offers to detach it", async () => {
+    render(<App />);
+    await act(async () => {
+      window.loadLayout(null);
+      window.render(
+        JSON.stringify({ ...withExtras, notes: [{ ...withExtras.notes[0], anchor: { kind: "table", name: "users" } }] }),
+        "h",
+      );
+    });
+    expect(await screen.findByText("↳ users")).toBeInTheDocument();
+    const note = screen.getByText("todo").closest("[data-note-offset]") as HTMLElement;
+    fireEvent.contextMenu(note, { clientX: 5, clientY: 5 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Detach/ }));
+    expect(sent("setNoteAnchor")).toEqual([{ type: "setNoteAnchor", offset: 400 }]);
+  });
 });

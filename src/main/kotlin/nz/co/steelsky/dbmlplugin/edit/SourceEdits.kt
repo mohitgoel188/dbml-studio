@@ -1,5 +1,7 @@
 package nz.co.steelsky.dbmlplugin.edit
 
+import nz.co.steelsky.dbmlplugin.model.NoteAnchors
+
 /**
  * Pure text edits that the diagram asks for: header colours, group colours and new sticky notes.
  *
@@ -48,10 +50,30 @@ object SourceEdits {
         var start = offset
         while (start > 0 && (text[start - 1] == ' ' || text[start - 1] == '\t')) start--
         if (start > 0 && text[start - 1] != '\n') start = offset
+        // Its anchor comment goes too, or it would attach itself to whatever follows.
+        NoteAnchors.find(text, offset)?.let { start = minOf(start, it.start) }
         if (start >= 2 && text[start - 1] == '\n' && text[start - 2] == '\n') start--
         var end = close + 1
         if (end < text.length && text[end] == '\n') end++
         return Edit(start, end, "")
+    }
+
+    /**
+     * Sets or clears (null) the `// anchor: …` comment above the sticky note starting at [offset].
+     * A plain comment keeps the file standard DBML. Null when the request is invalid.
+     */
+    fun setNoteAnchor(text: String, offset: Int, anchor: String?): Edit? {
+        if (offset !in text.indices || !startsStickyNote(text, offset)) return null
+        val value = if (anchor == null) null else NoteAnchors.format(NoteAnchors.parseValue(anchor) ?: return null)
+        val existing = NoteAnchors.find(text, offset)
+        val lineStart = NoteAnchors.lineStart(text, offset)
+        val indent = text.substring(lineStart, offset).takeWhile { it == ' ' || it == '\t' }
+        val line = value?.let { "$indent// anchor: $it\n" }
+        return when {
+            existing != null -> Edit(existing.start, existing.end, line ?: "")
+            line != null -> Edit(lineStart, lineStart, line)
+            else -> null
+        }
     }
 
     private fun startsStickyNote(text: String, offset: Int): Boolean =

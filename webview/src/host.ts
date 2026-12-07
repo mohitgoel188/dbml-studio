@@ -6,6 +6,7 @@ export type HostMessage =
   | { type: "setGroupColour"; offset: number; colour: string }
   | { type: "addStickyNote"; name: string; text: string }
   | { type: "deleteStickyNote"; offset: number }
+  | { type: "setNoteAnchor"; offset: number; anchor?: string }
   | { type: "toggleFullscreen" };
 
 declare global {

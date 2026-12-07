@@ -6,6 +6,13 @@
 
 ## [0.4.2] - 2026-12-07
 
+### Added
+
+- Anchor a sticky note to a table or group with a plain comment above it (`// anchor: table orders`,
+  `// anchor: group sales`); Auto-layout places it beside that element, clear of other tables and
+  group outlines. Set it from the note's right-click menu (nearest table / group, or detach). The
+  comment is ordinary DBML, so other tools ignore it
+
 ### Fixed
 
 - Auto-layout no longer overlaps tables whose index list wraps onto several lines: it lays out

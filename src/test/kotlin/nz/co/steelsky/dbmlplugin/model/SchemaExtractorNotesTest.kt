@@ -97,4 +97,10 @@ class SchemaExtractorNotesTest : BasePlatformTestCase() {
         assertEquals("Line one\nLine two", b.note)
         assertEquals("double", b.columns.single().note)
     }
+
+    fun testReadsTheAnchorCommentAboveAStickyNote() {
+        val model = extract("Table t {\n  id int\n}\n// anchor: table t\nNote n {\n  'x'\n}\nNote m {\n  'y'\n}\n")
+        assertEquals(NoteAnchor("table", "t"), model.notes.single { it.name == "n" }.anchor)
+        assertNull(model.notes.single { it.name == "m" }.anchor)
+    }
 }

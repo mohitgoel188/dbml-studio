@@ -1,6 +1,7 @@
 import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
 import { type DetailLevel, visibleColumns } from "./detail";
 import { HULL_PAD, HULL_PAD_TOP } from "./groups/hulls";
+import { placeNotes } from "./noteAnchors";
 import type { GroupModel } from "./schema";
 import type { FlowEdge, FlowNode } from "./transform";
 import { tableNodeId } from "./transform";
@@ -278,10 +279,10 @@ export async function layout(
   return nodes.map((n) => byId.get(n.id)!);
 }
 
-const NOTE_GAP_X = 48;
-const NOTE_GAP_Y = 24;
-
-/** Notes stacked top to bottom just right of everything laid out, aligned with its top edge. */
+/**
+ * Notes go beside their `// anchor:` table or group when there is room, else into a column at the
+ * diagram's top right (see noteAnchors.ts).
+ */
 function pinNotesTopRight(
   laid: FlowNode[],
   notes: FlowNode[],
@@ -290,26 +291,23 @@ function pinNotesTopRight(
   measured?: ReadonlyMap<string, Size>,
 ): FlowNode[] {
   if (notes.length === 0) return [];
-  const grouped = new Set(assignGroups(laid, groups).keys());
-  let right = 0;
-  let top = 0;
-  laid.forEach((n, i) => {
-    // Group outlines extend beyond their tables; keep the notes clear of them too.
-    const padX = grouped.has(n.id) ? HULL_PAD : 0;
-    const padTop = grouped.has(n.id) ? HULL_PAD_TOP : 0;
-    const r = n.position.x + (n.width ?? NODE_WIDTH) + padX;
-    const t = n.position.y - padTop;
-    right = i === 0 ? r : Math.max(right, r);
-    top = i === 0 ? t : Math.min(top, t);
-  });
-  const x = laid.length > 0 ? right + NOTE_GAP_X : 0;
-  let y = top;
-  return notes.map((n) => {
+  const boxes = new Map(
+    laid.map((n) => [n.id, { x: n.position.x, y: n.position.y, width: n.width ?? NODE_WIDTH, height: n.height ?? 0 }]),
+  );
+  const sized = notes.map((n) => {
     const size = measured?.get(n.id) ?? estimateSize(n, level);
-    const placed = { ...n, position: { x, y }, width: size.width, height: size.height, style: { width: size.width } };
-    y += size.height + NOTE_GAP_Y;
-    return placed as FlowNode;
+    return { node: n, size };
   });
+  const positions = placeNotes(
+    sized.flatMap(({ node, size }) => (node.type === "note" ? [{ id: node.id, note: node.data.note, ...size }] : [])),
+    boxes,
+    groups,
+    { pad: HULL_PAD, padTop: HULL_PAD_TOP },
+  );
+  return sized.map(
+    ({ node, size }) =>
+      ({ ...node, position: positions.get(node.id) ?? { x: 0, y: 0 }, width: size.width, height: size.height, style: { width: size.width } }) as FlowNode,
+  );
 }
 
 /** The readability search over tables and enums; see [layout]. */
