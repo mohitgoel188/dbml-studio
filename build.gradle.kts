@@ -176,7 +176,10 @@ intellijPlatform {
 
     pluginVerification {
         ides {
-            recommended()
+            // -PverifyIde=/Applications/PyCharm.app checks against an installed IDE instead of
+            // downloading the recommended set (several GB).
+            val localIde = providers.gradleProperty("verifyIde").orNull
+            if (localIde != null) local(file(localIde)) else recommended()
         }
     }
 }
