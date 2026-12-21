@@ -169,6 +169,8 @@ To have the IDE pick up every commit you make:
 | Canvas (React + React Flow + ELK) | `webview/`; `npm test`, `npx tsc --noEmit` |
 | Canvas in a browser | `cd webview && npm run dev`, then open `/?fixture=demo&theme=dark` |
 | Run in a sandbox IDE | `./gradlew runIde` |
+| Check against an installed IDE | `./gradlew verifyPlugin -PverifyIde=/Applications/PyCharm.app` |
+| Publish to the Marketplace | add a `## [x.y.z]` heading to `CHANGELOG.md`, set `pluginVersion`, then `JET_BRAINS_TOKEN=… ./gradlew publishPlugin` (token from Marketplace › My Tokens) |
 
 The Kotlin package stays `nz.co.steelsky` so upstream fixes merge cleanly (`git fetch upstream`).
 

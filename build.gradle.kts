@@ -167,7 +167,9 @@ intellijPlatform {
     }
 
     publishing {
-        token = providers.environmentVariable("PUBLISH_TOKEN")
+        // Local: JET_BRAINS_TOKEN (Marketplace → My Tokens). CI: the PUBLISH_TOKEN secret.
+        token = providers.environmentVariable("JET_BRAINS_TOKEN")
+            .orElse(providers.environmentVariable("PUBLISH_TOKEN"))
         // The pluginVersion is based on the SemVer (https://semver.org) and supports pre-release labels, like 2.1.7-alpha.3
         // Specify pre-release label to publish the plugin in a custom Release Channel automatically. Read more:
         // https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html#specifying-a-release-channel
@@ -207,8 +209,15 @@ tasks {
         gradleVersion = providers.gradleProperty("gradleVersion").get()
     }
 
+    // CHANGELOG.md gets its version heading by hand before a release, so publishing does not
+    // rewrite it (patchChangelog would add a second heading for the same version).
     publishPlugin {
-        dependsOn(patchChangelog)
+        dependsOn(verifyPluginProjectConfiguration)
+    }
+
+    // The changelog plugin hooks patchChangelog into publishing; locally it must not run.
+    patchChangelog {
+        onlyIf { System.getenv("CI") != null }
     }
 }
 
