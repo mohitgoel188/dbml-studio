@@ -1,4 +1,4 @@
-# DBML Studio
+# <picture><source media="(prefers-color-scheme: dark)" srcset="src/main/resources/META-INF/pluginIcon_dark.svg"><img src="src/main/resources/META-INF/pluginIcon.svg" width="36" height="36" alt=""></picture> DBML Studio
 
 **A free, local [DBML](https://dbml.dbdiagram.io/) editor and ER diagram canvas for JetBrains IDEs.**
 Write the schema as text, see it as a diagram beside it, and keep both in your repository. No account,
